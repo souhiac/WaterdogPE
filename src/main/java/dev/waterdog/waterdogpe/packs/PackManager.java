@@ -40,9 +40,11 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,13 +89,30 @@ public class PackManager {
     }
 
     public void clear() {
-        for (ResourcePack pack : this.packs.values()) {
-            try {
-                pack.close();
-            } catch (IOException ignored) {}
-        }
+        this.closePacks(this.packs, this.packsByIdVer);
         this.packs.clear();
         this.packsByIdVer.clear();
+    }
+
+    private void closePack(ResourcePack pack) {
+        try {
+            pack.close();
+        } catch (IOException | RuntimeException e) {
+            this.proxy.getLogger().error("Could not close resource pack", e);
+        }
+    }
+
+    private void closePacks(Map<UUID, ResourcePack> advertised, Map<String, ResourcePack> byVersion) {
+        // A second version with the same UUID remains addressable in the version index.
+        Set<ResourcePack> owned = Collections.newSetFromMap(new IdentityHashMap<>());
+        owned.addAll(advertised.values());
+        owned.addAll(byVersion.values());
+        if (advertised != this.packs) {
+            // A rebuild listener can register an existing plugin pack in the new set.
+            this.packs.values().forEach(owned::remove);
+            this.packsByIdVer.values().forEach(owned::remove);
+        }
+        owned.forEach(this::closePack);
     }
 
     /**
@@ -139,16 +158,13 @@ public class PackManager {
         // Swap the freshly built set in first, then dispose the old one, so an in-flight chunk request
         // is already reading the new packs before we close the packs it replaced.
         Map<UUID, ResourcePack> oldPacks = this.packs;
+        Map<String, ResourcePack> oldByVersion = this.packsByIdVer;
         this.disabledCdnPlatforms = disabled;
         this.packs = newPacks;
         this.packsByIdVer = newPacksByIdVer;
         this.rebuildPackets();
 
-        for (ResourcePack pack : oldPacks.values()) {
-            try {
-                pack.close();
-            } catch (IOException ignored) {}
-        }
+        this.closePacks(oldPacks, oldByVersion);
 
         // With the replaced packs closed, drop any cache files no longer backing a live pack (older
         // downloads, and everything if we just switched from CDN back to local packs).
@@ -168,8 +184,12 @@ public class PackManager {
             for (Path path : stream) {
                 ResourcePack resourcePack = this.constructPack(path);
                 if (resourcePack != null) {
-                    packsByIdVer.put(resourcePack.getPackId() + "_" + resourcePack.getPackManifest().getHeader().getVersion(), resourcePack);
+                    String key = resourcePack.getPackId() + "_" + resourcePack.getPackManifest().getHeader().getVersion();
+                    ResourcePack replaced = packsByIdVer.put(key, resourcePack);
                     packs.put(resourcePack.getPackId(), resourcePack);
+                    if (replaced != null && replaced != resourcePack) {
+                        this.closePack(replaced);
+                    }
                 }
             }
         } catch (IOException e) {
@@ -194,7 +214,7 @@ public class PackManager {
                 if (packs.containsKey(pack.getPackId())) {
                     this.proxy.getLogger().warning("CDN resource pack from " + url + " has the same UUID as another CDN pack ("
                             + pack.getPackId() + ")! Skipping the duplicate.");
-                    pack.close();
+                    this.closePack(pack);
                     continue;
                 }
 
@@ -338,17 +358,23 @@ public class PackManager {
 
     private ResourcePack loadPack(Path packPath, Class<? extends ResourcePack> clazz) throws Exception {
         ResourcePack pack = clazz.getDeclaredConstructor(Path.class).newInstance(packPath);
-        if (!pack.loadManifest() || !pack.getPackManifest().validate()) {
-            return null;
+        boolean loaded = false;
+        try {
+            if (!pack.loadManifest() || !pack.getPackManifest().validate()) {
+                return null;
+            }
+            File contentKeyFile = new File(packPath.getParent().toFile(), packPath.toFile().getName() + ".key");
+            pack.setContentKey(contentKeyFile.exists() ? Files.readString(contentKeyFile.toPath(), StandardCharsets.UTF_8).replace("\n", "") : "");
+            if (this.proxy.getConfiguration().getPackCacheSize() >= (pack.getPackSize() / FileUtils.INT_MEGABYTE)) {
+                pack.saveToCache();
+            }
+            loaded = true;
+            return pack;
+        } finally {
+            if (!loaded) {
+                this.closePack(pack);
+            }
         }
-
-        File contentKeyFile = new File(packPath.getParent().toFile(), packPath.toFile().getName() + ".key");
-        pack.setContentKey(contentKeyFile.exists() ? Files.readString(contentKeyFile.toPath(), StandardCharsets.UTF_8).replace("\n", "") : "");
-
-        if (this.proxy.getConfiguration().getPackCacheSize() >= (pack.getPackSize() / FileUtils.INT_MEGABYTE)) {
-            pack.saveToCache();
-        }
-        return pack;
     }
 
     /**
@@ -373,8 +399,12 @@ public class PackManager {
         }
 
         String packIdVer = resourcePack.getPackId() + "_" + resourcePack.getVersion();
-        this.packsByIdVer.put(packIdVer, resourcePack);
+        // Unregistering the advertised version can leave another version under the same UUID.
+        ResourcePack replaced = this.packsByIdVer.put(packIdVer, resourcePack);
         this.packs.put(resourcePack.getPackId(), resourcePack);
+        if (replaced != null && replaced != resourcePack) {
+            this.closePack(replaced);
+        }
         this.rebuildPackets();
         return true;
     }
@@ -384,10 +414,7 @@ public class PackManager {
         if (resourcePack == null) {
             return false;
         }
-        try {
-            resourcePack.close();
-        } catch (IOException ignored) {}
-
+        this.closePack(resourcePack);
         String packIdVer = resourcePack.getPackId() + "_" + resourcePack.getVersion();
         this.packsByIdVer.remove(packIdVer);
         this.rebuildPackets();

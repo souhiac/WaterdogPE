@@ -1,60 +1,88 @@
 # WaterdogPE for Souhi
 
-This fork tracks [WaterdogPE](https://github.com/WaterdogPE/WaterdogPE) and preserves its plugin API.
-See the [performance and regression audit](PERFORMANCE.md) and [Souhi builds](https://github.com/souhiac/WaterdogPE/releases).
+[![Build and test](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml/badge.svg)](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml)
+[Download Waterdog.jar](https://github.com/souhiac/WaterdogPE/releases/latest/download/Waterdog.jar) · [Release history](https://github.com/souhiac/WaterdogPE/releases) · [Performance evidence](PERFORMANCE.md)
 
-[![Build Status](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml/badge.svg)](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml)
-[![Discord Chat](https://img.shields.io/discord/767330242078834712.svg)](https://discord.gg/QcRRzXX)
+This fork of [WaterdogPE](https://github.com/WaterdogPE/WaterdogPE) connects Minecraft Bedrock players to backend
+servers. Souhi maintains a tested build for its proxy fleet. The fork reduces temporary allocations, releases
+pack archives on reload and limits how long completed transfers keep player connections in memory.
 
-WaterdogPE is a brand new Minecraft: Bedrock Edition proxy software developed by the developers of the old Waterdog
-Proxy.  
-In this new proxy, we are working with Cloudbursts Protocol Library. It takes alot of maintaining effort from us and
-provides us with a nice api to work with.  
-If you want to discuss things without joining the discord server, please use the [Discussions Tab](https://github.com/WaterdogPE/WaterdogPE/discussions)
+## What changed in 2.0.4-souhi.3
 
-## Links
+- **Resource packs** — The manager closes rejected archives and displaced versions, including packs left in
+  the version index after an unregister. A plugin that registers the same object again during a rebuild keeps it open.
+- **Batch encoding** — An optional path reuses reserved header space for one locally encoded packet. It avoids
+  allocating the outer composite buffer. The public JAR keeps the previous buffer type by default.
 
-- [Website](https://waterdog.dev)
-- [Discord](https://discord.gg/sJ452xNugw)
-- [Official documentation](https://docs.waterdog.dev)
-- [Issue Tracker](https://github.com/WaterdogPE/WaterdogPE/issues)
-- [Public Plugins Page](https://plugins.waterdog.dev/)
-- [Branding: various brand assets for the WaterdogPE project](https://github.com/WaterdogPE/Branding)
+| Measured case | Official 2.0.4 snapshot | souhi.2 | souhi.3 default | souhi.3 enabled |
+| --- | ---: | ---: | ---: | ---: |
+| One local 96-byte packet, allocated bytes per batch | 240 | 200 | 200 | **72** |
+| One forwarded 96-byte packet, allocated bytes per rebuilt batch | 240 | 240 | 240 | 240 |
+| ZIP archives still open after cleanup, out of 144 | 72 | 72 | **0** | **0** |
 
-## Setup Guide
-If you haven't used WaterdogPE before, we recommend you to take a look at our [setup guide](https://docs.waterdog.dev/waterdogpe-setup/starting-waterdog) in the docs.   
-*Please note that the config from the old Waterdog (Bungee) is not compatible with WaterdogPE*
+Enabling the option saved **128 bytes per eligible batch (64%)** compared with souhi.2 in the local benchmark.
+These figures describe Java allocations and explicit archive closure. They do not predict process RAM, latency
+or player capacity. See the [method, results and limits](PERFORMANCE.md), [raw measurements](benchmarks/souhi-3.csv)
+and [regression traces](benchmarks/souhi-3.json).
 
-### Supported Software
-Our goal is to support all commonly used Minecraft: Bedrock server softwares. Spoons and unofficial forks will not be supported due to the lack
-of proper implementation.  
-You can find list of currently supported/unsupported software [here](https://docs.waterdog.dev/waterdogpe-setup/software-compatibility#software-compatibility).
+## Install or upgrade
 
-## Compiling
+Use a fresh directory for the first run. For an upgrade, back up your configuration, plugins and packs, keep
+the previous JAR and test a copy of the server with your plugins before switching traffic. The proxy targets
+Java 17. Souhi runs the managed image on Java 21.
 
-To compile WaterdogPE please visit our [COMPILING.md](COMPILING.md) guide.
-
-## Maven usage
-
-```xml
-<repositories>
-    <repository>
-        <id>waterdog-repo</id>
-        <url>https://repo.waterdog.dev/main</url>
-    </repository>
-</repositories>
-
-<dependencies>
-    <dependency>
-        <groupId>dev.waterdog.waterdogpe</groupId>
-        <artifactId>waterdog</artifactId>
-        <version>2.0.4-SNAPSHOT</version>
-        <scope>provided</scope>
-    </dependency>
-</dependencies>
+```sh
+gh release download v2.0.4-souhi.3 --repo souhiac/WaterdogPE --pattern Waterdog.jar
+gh api repos/souhiac/WaterdogPE/releases/tags/v2.0.4-souhi.3 --jq '.assets[] | select(.name == "Waterdog.jar") | .digest'
+sha256sum Waterdog.jar
 ```
 
-## Included libraries
+Compare the printed SHA-256 values before running `java -jar Waterdog.jar`. On Windows, use
+`Get-FileHash Waterdog.jar -Algorithm SHA256`. Follow the [upstream setup guide](https://docs.waterdog.dev/waterdogpe-setup/starting-waterdog)
+to configure listeners and backend servers. Review the [server compatibility notes](https://docs.waterdog.dev/waterdogpe-setup/software-compatibility)
+before connecting players.
 
-- [Yamler: a forked yaml parsing library](https://github.com/WaterdogPE/Yamler)
-- [Protocol: A fork of Nukkits Protocol library with various changes for the WaterdogPE project](https://github.com/WaterdogPE/Protocol)
+## Choose a mode for your plugins
+
+| Plugin behavior | Recommendation |
+| --- | --- |
+| Uses Waterdog events, commands or the public pack API | Start with the default. Test transfers, pack downloads and reloads with your versions. |
+| Reads a Netty `ByteBuf` before compression | Test both modes. Keep retained views alive until the consumer releases them. |
+| Casts the batch to `CompositeByteBuf`, enumerates components or relies on buffer identity | Keep the option off. The optimized path can return a retained slice. |
+| Uses a custom pack loader | Make `close()` safe for partially loaded packs. After removal, reacquire the current pack from the manager. |
+
+Enable the option at process startup with `WATERDOG_FAST_SINGLE_PACKET_BATCHES=true` or run
+
+```sh
+java -Dwaterdog.fastSinglePacketBatches=true -jar Waterdog.jar
+```
+
+The JVM property takes precedence over the environment variable. Use `-Dwaterdog.fastSinglePacketBatches=false`
+to restore the default behavior in an image that enables it. The setting is read when the encoder class loads.
+Shared, read-only, split and multi-packet batches retain their existing handling. A buffer without a suitable
+reserved prefix also takes the existing path.
+
+Both modes passed the original proxy suite and the fork tests. The audit also exercised the bundled Souhi
+and Transport plugins, versioned resource packs and Netty handlers. Third-party plugins that patch internal
+classes or depend on a particular representation still need their own integration tests.
+[Report a fork issue](https://github.com/souhiac/WaterdogPE/issues) with the build tag, Java version, plugin versions,
+mode and a minimal reproduction. Remove addresses, keys and player data from logs.
+
+## Build and develop plugins
+
+```sh
+git clone https://github.com/souhiac/WaterdogPE.git
+cd WaterdogPE
+./gradlew build
+```
+
+On Windows use `gradlew.bat build`. The output is `build/libs/Waterdog.jar`. See [compiling from source](COMPILING.md)
+and [replaying the benchmarks](PERFORMANCE.md#reproduce-the-measurements). For a plugin that needs this exact
+build, place the verified JAR in `libs/` and use `compileOnly(files("libs/Waterdog.jar"))` in Gradle Kotlin DSL.
+The proxy supplies these classes at runtime. The upstream Maven snapshot can change independently of this fork.
+
+## Credits and license
+
+WaterdogTEAM and the [upstream contributors](https://github.com/WaterdogPE/WaterdogPE/graphs/contributors) created
+WaterdogPE. It uses [Cloudburst Protocol](https://github.com/CloudburstMC/Protocol) for Bedrock networking.
+This fork retains the [GNU General Public License, version 2](LICENSE).

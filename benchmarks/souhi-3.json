@@ -1,0 +1,192 @@
+{
+  "suitePasses": {
+    "candidateMV": 9,
+    "candidateOriginal": 207,
+    "candidatePrevious": 231,
+    "candidateUpdated": 239,
+    "fastMV": 9,
+    "fastOriginal": 207,
+    "fastPrevious": 231,
+    "fastUpdated": 239,
+    "releasedMV": 9,
+    "releasedOriginal": 207,
+    "releasedPrevious": 231,
+    "upstreamMV": 9,
+    "upstreamOriginal": 207
+  },
+  "traces": {
+    "upstream": {
+      "BatchParity": [
+        "cases=5000 packets=37811 splitCases=3276 outputBatches=22395 bytes=114614581 trace=0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657"
+      ],
+      "FrameParity": [
+        "ZlibCompression count=960 total=5517698 trace=7784f0706a260040d0787813092aa17f30655db9b22a2bed0f776a699b3847f5",
+        "SnappyCompression count=960 total=5767280 trace=3646a5c358dabf5b2efe0986c8481fa8f38a1de5ec0f32a68a901e09f3e0930d",
+        "NoopCompression count=960 total=11006560 trace=bdf50c6f7511308994e63255f6e21aacbd0026b6a19e0cd8c8dafa5cfdaa14fc"
+      ],
+      "OrderProbe": [
+        "sessions=100 steps=50000 queued=30060 forwarded=9953 flushes=11074 releasedOnClose=157"
+      ],
+      "QueueProbe": [
+        "action=flush input=256 delivered=256 stillReferenced=0",
+        "action=discard input=256 delivered=0 stillReferenced=0",
+        "action=close input=256 delivered=0 stillReferenced=0",
+        "action=limit input=2049 delivered=0 stillReferenced=1",
+        "action=packet-count input=81 delivered=0 stillReferenced=0"
+      ],
+      "SessionProbe": [
+        "connected=false at1199=32 playerReferences=32 uniqueConnections=32 remainingAt1200=false"
+      ],
+      "SchedulerProbe": [
+        "submitted=100000 ticks=504 missing=146 duplicates=0 outOfOrder=0 exceptions=2"
+      ],
+      "PackLifetime": [
+        "mode=unique advertised=1 byVersion=1 cached=130580 created=12 missingClose=0 openZip=0 multiple=0",
+        "mode=missing advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=same advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=revised advertised=1 byVersion=2 cached=261160 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=cacheFailure advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=mixed advertised=1 byVersion=2 cached=261160 created=36 missingClose=24 openZip=24 multiple=0",
+        "heldPackets=96"
+      ],
+      "transport-false": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ],
+      "transport-true": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ]
+    },
+    "released": {
+      "BatchParity": [
+        "cases=5000 packets=37811 splitCases=3276 outputBatches=22395 bytes=114614581 trace=0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657"
+      ],
+      "FrameParity": [
+        "ZlibCompression count=960 total=5517698 trace=7784f0706a260040d0787813092aa17f30655db9b22a2bed0f776a699b3847f5",
+        "SnappyCompression count=960 total=5767280 trace=3646a5c358dabf5b2efe0986c8481fa8f38a1de5ec0f32a68a901e09f3e0930d",
+        "NoopCompression count=960 total=11006560 trace=bdf50c6f7511308994e63255f6e21aacbd0026b6a19e0cd8c8dafa5cfdaa14fc"
+      ],
+      "OrderProbe": [
+        "sessions=100 steps=50000 queued=30060 forwarded=9953 flushes=11074 releasedOnClose=157"
+      ],
+      "QueueProbe": [
+        "action=flush input=256 delivered=256 stillReferenced=0",
+        "action=discard input=256 delivered=0 stillReferenced=0",
+        "action=close input=256 delivered=0 stillReferenced=0",
+        "action=limit input=2049 delivered=0 stillReferenced=0",
+        "action=packet-count input=81 delivered=0 stillReferenced=0"
+      ],
+      "SessionProbe": [
+        "connected=false at1199=32 playerReferences=0 uniqueConnections=0 remainingAt1200=false"
+      ],
+      "SchedulerProbe": [
+        "submitted=100000 ticks=504 missing=0 duplicates=0 outOfOrder=0 exceptions=0"
+      ],
+      "PackLifetime": [
+        "mode=unique advertised=1 byVersion=1 cached=130580 created=12 missingClose=0 openZip=0 multiple=0",
+        "mode=missing advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=same advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=revised advertised=1 byVersion=2 cached=261160 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=cacheFailure advertised=1 byVersion=1 cached=130580 created=24 missingClose=12 openZip=12 multiple=0",
+        "mode=mixed advertised=1 byVersion=2 cached=261160 created=36 missingClose=24 openZip=24 multiple=0",
+        "heldPackets=96"
+      ],
+      "transport-false": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ],
+      "transport-true": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ]
+    },
+    "candidate": {
+      "BatchParity": [
+        "cases=5000 packets=37811 splitCases=3276 outputBatches=22395 bytes=114614581 trace=0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657"
+      ],
+      "FrameParity": [
+        "ZlibCompression count=960 total=5517698 trace=7784f0706a260040d0787813092aa17f30655db9b22a2bed0f776a699b3847f5",
+        "SnappyCompression count=960 total=5767280 trace=3646a5c358dabf5b2efe0986c8481fa8f38a1de5ec0f32a68a901e09f3e0930d",
+        "NoopCompression count=960 total=11006560 trace=bdf50c6f7511308994e63255f6e21aacbd0026b6a19e0cd8c8dafa5cfdaa14fc"
+      ],
+      "OrderProbe": [
+        "sessions=100 steps=50000 queued=30060 forwarded=9953 flushes=11074 releasedOnClose=157"
+      ],
+      "QueueProbe": [
+        "action=flush input=256 delivered=256 stillReferenced=0",
+        "action=discard input=256 delivered=0 stillReferenced=0",
+        "action=close input=256 delivered=0 stillReferenced=0",
+        "action=limit input=2049 delivered=0 stillReferenced=0",
+        "action=packet-count input=81 delivered=0 stillReferenced=0"
+      ],
+      "SessionProbe": [
+        "connected=false at1199=32 playerReferences=0 uniqueConnections=0 remainingAt1200=false"
+      ],
+      "SchedulerProbe": [
+        "submitted=100000 ticks=516 missing=0 duplicates=0 outOfOrder=0 exceptions=0"
+      ],
+      "PackLifetime": [
+        "mode=unique advertised=1 byVersion=1 cached=130580 created=12 missingClose=0 openZip=0 multiple=0",
+        "mode=missing advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=same advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=revised advertised=1 byVersion=2 cached=261160 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=cacheFailure advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=mixed advertised=1 byVersion=2 cached=261160 created=36 missingClose=0 openZip=0 multiple=0",
+        "heldPackets=96"
+      ],
+      "transport-false": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ],
+      "transport-true": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ]
+    },
+    "fast": {
+      "BatchParity": [
+        "cases=5000 packets=37811 splitCases=3276 outputBatches=22395 bytes=114614581 trace=0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657"
+      ],
+      "FrameParity": [
+        "ZlibCompression count=960 total=5517698 trace=7784f0706a260040d0787813092aa17f30655db9b22a2bed0f776a699b3847f5",
+        "SnappyCompression count=960 total=5767280 trace=3646a5c358dabf5b2efe0986c8481fa8f38a1de5ec0f32a68a901e09f3e0930d",
+        "NoopCompression count=960 total=11006560 trace=bdf50c6f7511308994e63255f6e21aacbd0026b6a19e0cd8c8dafa5cfdaa14fc"
+      ],
+      "OrderProbe": [
+        "sessions=100 steps=50000 queued=30060 forwarded=9953 flushes=11074 releasedOnClose=157"
+      ],
+      "QueueProbe": [
+        "action=flush input=256 delivered=256 stillReferenced=0",
+        "action=discard input=256 delivered=0 stillReferenced=0",
+        "action=close input=256 delivered=0 stillReferenced=0",
+        "action=limit input=2049 delivered=0 stillReferenced=0",
+        "action=packet-count input=81 delivered=0 stillReferenced=0"
+      ],
+      "SessionProbe": [
+        "connected=false at1199=32 playerReferences=0 uniqueConnections=0 remainingAt1200=false"
+      ],
+      "SchedulerProbe": [
+        "submitted=100000 ticks=502 missing=0 duplicates=0 outOfOrder=0 exceptions=0"
+      ],
+      "PackLifetime": [
+        "mode=unique advertised=1 byVersion=1 cached=130580 created=12 missingClose=0 openZip=0 multiple=0",
+        "mode=missing advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=same advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=revised advertised=1 byVersion=2 cached=261160 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=cacheFailure advertised=1 byVersion=1 cached=130580 created=24 missingClose=0 openZip=0 multiple=0",
+        "mode=mixed advertised=1 byVersion=2 cached=261160 created=36 missingClose=0 openZip=0 multiple=0",
+        "heldPackets=96"
+      ],
+      "transport-false": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ],
+      "transport-true": [
+        "ZlibCompression count=960 total=5516738 trace=cf183ebaa7b51dae43545a4d031c25f70649b55b687e9c35fe06d158f5542f77",
+        "ZstdCompression count=960 total=5516600 trace=926f4336f8e7461d6a14a66a1e64e931154c4bbd5bcc93e389459825611bc24f"
+      ]
+    }
+  },
+  "encoderClassSHA256": "0df93e4c8586792a6a6cc48f7bbd9dcf400f591abde3507636f0f26f874a7c93"
+}

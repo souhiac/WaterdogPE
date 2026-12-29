@@ -1,0 +1,31 @@
+// Run with ./gradlew -I benchmarks/replay.gradle replay -PproxyJar=/path/to/Waterdog.jar
+// Compile against the chosen proxy and use only test fixtures and test-only dependencies beside it.
+gradle.rootProject { project ->
+    project.pluginManager.withPlugin('java') {
+        def selectedJar = project.providers.gradleProperty('proxyJar').map { project.file(it) }
+        def fixtures = project.sourceSets.test.output
+        def testDeps = project.configurations.testRuntimeClasspath - project.configurations.runtimeClasspath
+        def inputs = project.files(selectedJar) + fixtures + testDeps
+        def probes = ['BatchParity', 'FrameParity', 'OrderProbe', 'PackLifetime']
+        def compile = project.tasks.register('compileReplays', JavaCompile) {
+            dependsOn project.tasks.named('testClasses')
+            source probes.collect { project.file("benchmarks/${it}.java") }
+            classpath = inputs
+            destinationDirectory.set(project.layout.buildDirectory.dir('replays'))
+            options.encoding = 'UTF-8'
+            options.release.set(17)
+            options.compilerArgs.add('-proc:none')
+        }
+        def checks = probes.collect { probe ->
+            project.tasks.register("replay${probe}", JavaExec) {
+                classpath = project.files(compile.flatMap { it.destinationDirectory }) + inputs
+                mainClass.set(probe)
+                systemProperty 'io.netty.leakDetection.level', 'paranoid'
+                systemProperty 'waterdog.fastSinglePacketBatches',
+                        project.providers.gradleProperty('fast').getOrElse('false')
+                maxHeapSize = '512m'
+            }
+        }
+        project.tasks.register('replay') { dependsOn checks }
+    }
+}

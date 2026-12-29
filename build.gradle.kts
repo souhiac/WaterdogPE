@@ -23,7 +23,7 @@ plugins {
 }
 
 group = "dev.waterdog.waterdogpe"
-version = "2.0.4-souhi.2"
+version = "2.0.4-souhi.3"
 description = "Brand new Minecraft: Bedrock Edition proxy created by authors of well-known Waterdog proxy"
 
 java {

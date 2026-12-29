@@ -23,6 +23,9 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.CompositeByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.cloudburstmc.netty.channel.TransportChannel;
 import org.cloudburstmc.protocol.bedrock.PacketDirection;
@@ -212,6 +215,77 @@ class BedrockBatchEncoderTest {
             encoded.forEach(BedrockBatchWrapper::release);
         }
         buffers.forEach(buffer -> assertEquals(0, buffer.refCnt()));
+    }
+
+    @Test
+    void compatibilityModeSupportsPluginsThatInspectComponentsBeforeCompression() {
+        List<Integer> observed = new ArrayList<>();
+        ChannelOutboundHandlerAdapter plugin = new ChannelOutboundHandlerAdapter() {
+            @Override
+            public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
+                BedrockBatchWrapper batch = (BedrockBatchWrapper) message;
+                CompositeByteBuf data = (CompositeByteBuf) batch.getUncompressed();
+                observed.add(data.numComponents());
+                context.write(message, promise);
+            }
+        };
+        assertEncodes(new EmbeddedChannel(plugin, new BedrockBatchEncoder(false)), List.of(localPacket(128)));
+        assertEquals(List.of(1), observed);
+    }
+
+    @Test
+    void optInKeepsTheLocalFrameAliveWhenAPluginRetainsItsBytes() {
+        for (int length : PREFIX_BOUNDARIES) {
+            BedrockPacketWrapper packet = localPacket(length);
+            byte[] expected = framed(List.of(packet));
+            ByteBuf original = packet.getPacketBuffer();
+            int reader = original.readerIndex();
+            BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
+            batch.addPacket(packet);
+            BedrockBatchWrapper encoded = encode(new EmbeddedChannel(new BedrockBatchEncoder(true)), batch).get(0);
+            ByteBuf frame = encoded.getUncompressed().retain();
+            try {
+                assertFalse(frame instanceof CompositeByteBuf);
+                assertEquals(reader, original.readerIndex());
+            } finally {
+                encoded.release();
+            }
+            try {
+                assertArrayEquals(expected, ByteBufUtil.getBytes(frame));
+            } finally {
+                frame.release();
+            }
+            assertEquals(0, original.refCnt());
+        }
+    }
+
+    @Test
+    void optInKeepsSharedForwardedAndSplitPacketsComposite() {
+        BedrockPacketWrapper shared = localPacket(128);
+        shared.retain();
+        try {
+            BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
+            batch.addPacket(shared);
+            assertComposite(batch, 1);
+        } finally {
+            shared.release();
+        }
+        assertComposite(batch(128), 1);
+        BedrockBatchWrapper split = BedrockBatchWrapper.newInstance();
+        split.addPacket(localPacket(MAX_BATCH_SIZE));
+        split.addPacket(localPacket(128));
+        assertComposite(split, 2);
+    }
+
+    private static void assertComposite(BedrockBatchWrapper batch, int count) {
+        var channel = new TransportEmbeddedChannel(new BedrockBatchEncoder(true));
+        var results = encode(channel, batch);
+        try {
+            assertEquals(count, results.size());
+            results.forEach(result -> assertInstanceOf(CompositeByteBuf.class, result.getUncompressed()));
+        } finally {
+            results.forEach(BedrockBatchWrapper::release);
+        }
     }
 
     @Test

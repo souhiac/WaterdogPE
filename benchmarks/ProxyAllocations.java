@@ -19,7 +19,7 @@ import static org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacket
 public final class ProxyAllocations {
     private static final ThreadMXBean THREADS = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
     private static final int RUNS = 7;
-    private static final int PACKETS = 16;
+    private static final int PACKETS = Integer.getInteger("count", 16);
     private static final int PAYLOAD = 96;
     private static volatile Object escape;
     private static String filter;

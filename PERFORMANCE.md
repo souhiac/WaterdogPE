@@ -1,3 +1,111 @@
+# WaterdogPE 2.0.4-souhi.3 performance and regression audit
+
+[Raw measurements](benchmarks/souhi-3.csv) · [Test counts and traces](benchmarks/souhi-3.json) · [Plugin guidance](README.md#choose-a-mode-for-your-plugins)
+
+## What the measurements show
+
+We measured Java bytes allocated on the benchmark thread per encoded batch. Each packet carried 96 bytes.
+The new option applies only to a single, exclusively owned, writable direct buffer with a usable reserved prefix.
+For this case it saved 128 B per batch versus souhi.2 and 168 B versus the reference. The public default
+keeps the previous representation for plugins that inspect composite buffers before compression.
+
+| Median allocated bytes per batch | Official | souhi.2 | souhi.3 default | souhi.3 enabled |
+| --- | ---: | ---: | ---: | ---: |
+| 1 local packet | 240 | 200 | 200 | **72** |
+| 1 forwarded packet rebuilt without a prefix | 240 | 240 | 240 | 240 |
+| 16 local packets | 1,896 | 844 | 832 | 832 |
+| 16 forwarded packets rebuilt without prefixes | 1,896 | 1,896 | 1,896 | 1,896 |
+
+Each cell is the rounded median of four fresh JVMs. Each JVM used three warm-ups and seven measured rounds of
+10,000 batches per round. Each CSV row reports that JVM's median time and median allocation. We rotated the
+four configurations, using 64 JVM launches in total. The 16-packet local ranges overlap across fork builds.
+The CSV retains timing data for inspection. Concurrent work and JIT compilation made those times too variable
+to claim a CPU improvement. Unmodified compressed pass-through traffic bypasses this benchmark.
+
+The test used Corretto 21.0.13 on Windows with a fixed 512 MiB heap and thread allocation counters.
+It excludes native buffers and other threads. The results cannot establish a change in process RSS, GC pauses,
+production throughput or player latency. The fraction of eligible traffic determines the real savings.
+
+## Resource ownership
+
+[PackLifetime](benchmarks/PackLifetime.java) opened actual ZIP archives, held strong references for inspection
+and checked whether the ZIP reader could still access entries after cleanup. Each of six scenarios ran 12 loads
+including the initial load. The probe closed any remaining archives itself after recording the results.
+
+| Scenario | Archives created | Open after cleanup, official and souhi.2 | Open after cleanup, either souhi.3 mode |
+| --- | ---: | ---: | ---: |
+| One valid pack | 12 | 0 | 0 |
+| Missing manifest | 24 | 12 | 0 |
+| Duplicate UUID and version | 24 | 12 | 0 |
+| Two versions of one UUID | 24 | 12 | 0 |
+| Cache read failure | 24 | 12 | 0 |
+| Duplicate plus another version | 36 | 24 | 0 |
+| **Total** | **144** | **72** | **0** |
+
+No archive was closed twice. All 96 outstanding chunk responses kept their bytes through reload or clear
+and released their buffers. This measures explicit closure under controlled ownership. It does not imply
+that 72 operating-system handles would remain open indefinitely after garbage collection.
+
+## Compatibility checks
+
+The reference was the [official revision](https://github.com/WaterdogPE/WaterdogPE/commit/8f1f54dcffd6fc02f056e4697656c64850018b86)
+from snapshot `2.0.4-20261205.100351-160`, SHA-256 `b62e4984052018b9d18d7cadf338280188bdaef1540123032230e893d7625d33`.
+The previous [souhi.2 JAR](https://github.com/souhiac/WaterdogPE/releases/tag/v2.0.4-souhi.2) had SHA-256
+`8a2c5e3dc705835bb68f67eab27062e8a03e646074443c1098f7494ce77c86c2`.
+The data files call those builds `upstream` and `released`. The two souhi.3 modes are `candidate` and `fast`.
+
+- All 31,807 file paths match souhi.2. Only `BedrockBatchEncoder.class`, `PackManager.class` and
+  `git.properties` changed. The two classes have identical public and protected declarations across all
+  three builds. The measured encoder is byte-identical to the release encoder.
+- Both modes passed 207 original tests, 231 previous fork tests, 239 current tests and nine versioned-pack
+  tests from a local Waterdog-MV 0.1.0 snapshot. These suites overlap. The original and previous suites
+  compiled against the reference JAR. Tests ran against one host JAR at a time with Netty leak detection
+  set to paranoid. The snapshot checks cover the pack catalog and packet generation only.
+- [BatchParity](benchmarks/BatchParity.java) matched bytes, flags, split boundaries and release counts across
+  5,000 deterministic inputs, 37,811 packets and 22,395 output batches. The trace SHA-256 was
+  `0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657`.
+  [FrameParity](benchmarks/FrameParity.java) matched the wire bytes of 960 frames each for raw Zlib,
+  Snappy and no compression. [OrderProbe](benchmarks/OrderProbe.java) matched 50,000 queue operations over 100 sessions.
+- Transport-WD 1.0.3 encoded and decoded 960 payloads per algorithm for Zlib and Zstandard, both with and
+  without Netty Unsafe. The traces match the reference. The `transport-true` suffix means
+  `io.netty.noUnsafe=true`. Separate network-isolated containers loaded Souhi 0.0.38 and Transport-WD
+  1.0.3 and passed the UDP health check in both modes. External discovery was unavailable by design.
+- The previous queue-limit and transfer-lifetime fixes held. The fork completed 100,000 scheduler submissions
+  without loss in each configuration. The reference lost tasks in this run. Scheduling is timing dependent.
+
+These checks do not cover every third-party plugin, live Bedrock clients, external signaling or sustained player load.
+Before enabling the option on a custom pipeline, replay its handlers against both buffer types. Measure the
+eligible batch share, RSS, direct memory and tail latency under the same traffic before sizing production servers.
+
+## Reproduce the measurements
+
+Run from the souhi.3 checkout with JDK 21 and the Java 17 toolchain available. Save the verified reference
+and souhi.2 JARs as `upstream.jar` and `released.jar`. Use the release file or build the candidate locally.
+Use `;` between classpath entries on Windows. The replay script adds no runtime dependency.
+
+```sh
+./gradlew build
+cp build/libs/Waterdog.jar candidate.jar
+javac -proc:none -cp released.jar -d build benchmarks/ProxyAllocations.java
+for variant in upstream released candidate fast; do
+  jar="$variant.jar"
+  fast=false
+  if [ "$variant" = fast ]; then jar=candidate.jar; fast=true; fi
+  ./gradlew -I benchmarks/replay.gradle replay "-PproxyJar=$jar" "-Pfast=$fast"
+  for count in 1 16; do
+    for mode in local-batch forwarded-batch; do
+      java -Xms512m -Xmx512m -Dio.netty.leakDetection.level=disabled \
+        "-Dwaterdog.fastSinglePacketBatches=$fast" "-Dcount=$count" \
+        -cp "build:$jar" ProxyAllocations "$mode"
+    done
+  done
+done
+```
+
+Repeat the allocation runs four times in the order recorded in the CSV. The replay tasks cover the four
+public probes above. The separate plugin checks require the matching external binaries and plugin test suites.
+The following sections preserve the measurements for earlier releases.
+
 # WaterdogPE 2.0.4-souhi.2 performance and regression audit
 
 The comparison uses the [official revision](https://github.com/WaterdogPE/WaterdogPE/commit/8f1f54dcffd6fc02f056e4697656c64850018b86)

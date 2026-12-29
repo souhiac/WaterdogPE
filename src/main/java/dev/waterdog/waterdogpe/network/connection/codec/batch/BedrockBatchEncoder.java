@@ -24,6 +24,7 @@ import org.cloudburstmc.protocol.bedrock.netty.BedrockBatchWrapper;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.common.util.VarInts;
 
+import java.nio.ByteOrder;
 import java.util.List;
 
 import static org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchEncoder.addPrefixed;
@@ -31,6 +32,19 @@ import static org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacket
 
 public class BedrockBatchEncoder extends MessageToMessageEncoder<BedrockBatchWrapper> {
     public static final String NAME = "bedrock-batch-encoder";
+
+    // Plugins can install Netty handlers before compression and expect a CompositeByteBuf.
+    private static final boolean FAST_SINGLE_PACKET_BATCHES = Boolean.parseBoolean(System.getProperty(
+            "waterdog.fastSinglePacketBatches", System.getenv("WATERDOG_FAST_SINGLE_PACKET_BATCHES")));
+    private final boolean fastSinglePacketBatches;
+
+    public BedrockBatchEncoder() {
+        this(FAST_SINGLE_PACKET_BATCHES);
+    }
+
+    BedrockBatchEncoder(boolean fastSinglePacketBatches) {
+        this.fastSinglePacketBatches = fastSinglePacketBatches;
+    }
 
     @Override
     protected void encode(ChannelHandlerContext ctx, BedrockBatchWrapper msg, List<Object> out) {
@@ -54,7 +68,8 @@ public class BedrockBatchEncoder extends MessageToMessageEncoder<BedrockBatchWra
         }
 
         if (start == 0) {
-            msg.setUncompressed(concat(ctx, packets));
+            msg.setUncompressed(this.fastSinglePacketBatches && packets.size() == 1
+                    ? single(ctx, packets) : concat(ctx, packets));
             out.add(msg.retain());
         } else {
             out.add(split(ctx, msg, packets.subList(start, packets.size())));
@@ -89,6 +104,24 @@ public class BedrockBatchEncoder extends MessageToMessageEncoder<BedrockBatchWra
         } finally {
             batch.release();
         }
+    }
+
+    // Keep split and forwarded batches on the same path as the released encoder.
+    private static ByteBuf single(ChannelHandlerContext ctx, List<BedrockPacketWrapper> packets) {
+        BedrockPacketWrapper packet = packets.get(0);
+        ByteBuf buffer = packet.getPacketBuffer();
+        int reserved = packet.getReservedPrefixBytes();
+        if (reserved > 0 && buffer.readerIndex() == reserved && buffer.isDirect() && !buffer.isReadOnly()
+                && buffer.refCnt() == 1 && packet.refCnt() == 1 && buffer.order() == ByteOrder.BIG_ENDIAN) {
+            int length = buffer.readableBytes();
+            int prefix = VarInts.sizeOfUnsignedInt(length);
+            if (prefix <= reserved) {
+                int offset = reserved - prefix;
+                VarInts.setUnsignedInt(buffer, offset, length);
+                return buffer.retainedSlice(offset, prefix + length);
+            }
+        }
+        return concat(ctx, packets);
     }
 
     private static ByteBuf concat(ChannelHandlerContext ctx, List<BedrockPacketWrapper> packets) {
