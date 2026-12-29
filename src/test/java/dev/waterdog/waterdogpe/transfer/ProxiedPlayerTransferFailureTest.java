@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.transfer;
 
+import dev.waterdog.waterdogpe.event.defaults.ServerConnectedEvent;
 import dev.waterdog.waterdogpe.event.defaults.ServerPreConnectEvent;
 import dev.waterdog.waterdogpe.event.defaults.ServerTransferFailedEvent;
 import dev.waterdog.waterdogpe.network.connection.client.ClientConnection;
@@ -26,8 +27,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -334,10 +338,98 @@ public class ProxiedPlayerTransferFailureTest {
         dial.setSuccess(connection);
 
         // START_GAME arrived: the connection is promoted and the pending slot cleared.
+        AtomicReference<?> timeout = this.pendingTimeout();
         this.harness.player.setDownstreamConnection(connection);
+        assertNull(timeout.get());
         this.harness.runScheduledTasks();
 
         verify(connection, never()).disconnect();
         assertTrue(this.harness.events(ServerTransferFailedEvent.class).isEmpty());
+    }
+
+    @Test
+    void disconnectWhileOpeningDoesNotInstallAnUnwatchedConnection() {
+        this.harness.eventInterceptor = event -> {
+            if (event instanceof ServerConnectedEvent) {
+                this.harness.player.disconnect("quit");
+            }
+        };
+        ServerInfo server = this.harness.newServer("game");
+        Promise<ClientConnection> dial = this.harness.stubDial(server);
+        this.harness.player.connect(server);
+        ClientConnection pending = this.harness.newDownstream(server);
+        dial.setSuccess(pending);
+
+        assertNull(this.harness.player.getPendingConnection());
+        assertTrue(this.harness.scheduledTasks.isEmpty());
+        verify(pending).disconnect();
+    }
+
+    @Test
+    void lateTimeoutCannotCloseAPromotedConnection() {
+        ClientConnection promoted = this.openPending("game");
+        this.harness.player.setDownstreamConnection(promoted);
+        this.harness.player.onTransferFailure(promoted, promoted.getServerInfo(), ReconnectReason.TIMEOUT, "late");
+        verify(promoted, never()).disconnect();
+        assertSame(promoted, this.harness.player.getDownstreamConnection());
+        assertTrue(this.harness.events(ServerTransferFailedEvent.class).isEmpty());
+    }
+
+    @Test
+    void replacingAConnectionDetachesOnlyTheOldWatchdog() {
+        ClientConnection old = this.openPending("one");
+        AtomicReference<?> oldTimeout = this.pendingTimeout();
+        ClientConnection current = this.openPending("two");
+        AtomicReference<?> currentTimeout = this.pendingTimeout();
+
+        assertNull(oldTimeout.get());
+        this.harness.scheduledTasks.get(0).task().run();
+        assertSame(current, this.harness.player.getPendingConnection());
+        verify(old).disconnect();
+        verify(current, never()).disconnect();
+        assertNotNull(currentTimeout.get());
+
+        this.harness.runScheduledTasks();
+        assertNull(currentTimeout.get());
+        verify(current).disconnect();
+        assertEquals(1, this.harness.events(ServerTransferFailedEvent.class).size());
+    }
+
+    @Test
+    void disconnectReleasesPendingWatchdogBeforeTheDeadline() {
+        ClientConnection pending = this.openPending("game");
+        AtomicReference<?> timeout = this.pendingTimeout();
+        this.harness.player.disconnect("quit");
+        assertNull(timeout.get());
+        this.harness.runScheduledTasks();
+        verify(pending).disconnect();
+        assertTrue(this.harness.events(ServerTransferFailedEvent.class).isEmpty());
+    }
+
+    @Test
+    void failedAttemptDoesNotKeepItsWatchdogAction() {
+        ClientConnection pending = this.openPending("game");
+        AtomicReference<?> timeout = this.pendingTimeout();
+        this.harness.player.onDownstreamFailure(pending, ReconnectReason.TIMEOUT, "failed");
+        assertNull(timeout.get());
+        this.harness.runScheduledTasks();
+        verify(pending).disconnect();
+        assertEquals(1, this.harness.events(ServerTransferFailedEvent.class).size());
+    }
+
+    private ClientConnection openPending(String name) {
+        ServerInfo server = this.harness.newServer(name);
+        Promise<ClientConnection> dial = this.harness.stubDial(server);
+        this.harness.player.connect(server);
+        ClientConnection connection = this.harness.newDownstream(server);
+        dial.setSuccess(connection);
+        assertSame(connection, this.harness.player.getPendingConnection());
+        return connection;
+    }
+
+    private AtomicReference<?> pendingTimeout() {
+        AtomicReference<?> timeout = (AtomicReference<?>) TransferTestHarness.getField(this.harness.player, "pendingTimeout");
+        assertNotNull(timeout.get());
+        return timeout;
     }
 }

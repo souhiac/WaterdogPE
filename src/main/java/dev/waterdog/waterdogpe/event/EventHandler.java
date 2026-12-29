@@ -32,6 +32,7 @@ import java.util.function.Consumer;
  * Should not be modified if not necessary
  */
 public class EventHandler {
+    private static final EventPriority[] PRIORITIES = EventPriority.values();
 
     private final EventManager eventManager;
     private final Class<? extends Event> eventClass;
@@ -54,7 +55,7 @@ public class EventHandler {
 
         CompletableFuture<T> future = new CompletableFuture<>();
         CompletableFuture.supplyAsync(() -> {
-            for (EventPriority priority : EventPriority.values()) {
+            for (EventPriority priority : PRIORITIES) {
                 this.handlePriority(priority, event);
             }
             return event;
@@ -69,7 +70,7 @@ public class EventHandler {
 
     private <T extends Event> CompletableFuture<T> handleSync(T event) {
         if (!event.isCompletable()) {
-            for (EventPriority priority : EventPriority.values()) {
+            for (EventPriority priority : PRIORITIES) {
                 this.handlePriority(priority, event);
             }
             // Non-completable events does not provide future.
@@ -77,7 +78,7 @@ public class EventHandler {
         }
 
         try {
-            for (EventPriority priority : EventPriority.values()) {
+            for (EventPriority priority : PRIORITIES) {
                 this.handlePriority(priority, event);
             }
         } catch (Exception e) {

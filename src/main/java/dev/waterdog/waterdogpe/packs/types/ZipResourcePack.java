@@ -33,7 +33,7 @@ public class ZipResourcePack extends ResourcePack {
     private final ZipFile zipFile;
     // Taken while loading, not on the network thread when a player first asks for the pack
     private final byte[] hash;
-    private ByteBuffer cachedPack;
+    private volatile ByteBuffer cachedPack;
 
     public ZipResourcePack(Path file) throws IOException {
         super(file);
@@ -81,19 +81,28 @@ public class ZipResourcePack extends ResourcePack {
     public void saveToCache() throws IOException {
         try (FileChannel fileChannel = FileChannel.open(this.packPath)) {
             ByteBuffer buffer = ByteBuffer.allocateDirect((int) fileChannel.size());
-            fileChannel.read(buffer);
-            buffer.rewind();
+            while (buffer.hasRemaining()) {
+                if (fileChannel.read(buffer) < 0) {
+                    throw new IOException("Pack changed while loading the cache");
+                }
+            }
+            buffer.flip();
             this.cachedPack = buffer;
         }
     }
 
     @Override
     public ByteBuffer getCachedPack() {
-        return this.cachedPack == null ? null : this.cachedPack.slice();
+        ByteBuffer cached = this.cachedPack;
+        return cached == null ? null : cached.slice();
     }
 
     @Override
     public long getPackSize() {
+        ByteBuffer cached = this.cachedPack;
+        if (cached != null) {
+            return cached.remaining();
+        }
         try {
             return Files.size(this.packPath);
         } catch (IOException e) {
@@ -108,15 +117,15 @@ public class ZipResourcePack extends ResourcePack {
 
     @Override
     public byte[] getChunk(int offset, int length) {
-        byte[] chunkData = new byte[(int) Math.min(this.getPackSize() - offset, length)];
-
         ByteBuffer cachedPack = this.getCachedPack();
         if (cachedPack != null) {
+            byte[] chunkData = new byte[Math.min(cachedPack.remaining() - offset, length)];
             cachedPack.position(offset);
             cachedPack.get(chunkData, 0, chunkData.length);
             return chunkData;
         }
 
+        byte[] chunkData = new byte[(int) Math.min(this.getPackSize() - offset, length)];
         // skip and read may stop short, which would send the rest of the chunk as zeros
         try (InputStream inputStream = Files.newInputStream(this.packPath)) {
             inputStream.skipNBytes(offset);

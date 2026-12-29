@@ -20,10 +20,12 @@ import dev.waterdog.waterdogpe.network.connection.codec.server.PacketQueueHandle
 import dev.waterdog.waterdogpe.network.connection.peer.BedrockServerSession;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockBatchWrapper;
+import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,11 +99,34 @@ public class PacketQueueHandlerTest {
     }
 
     @Test
+    void packetLimitReleasesTheAcceptedTailOnce() {
+        BedrockBatchWrapper full = BedrockBatchWrapper.newInstance();
+        for (int i = 0; i < 8000; i++) {
+            full.addPacket(BedrockPacketWrapper.create());
+        }
+        this.channel.writeOutbound(full);
+        BedrockBatchWrapper tail = BedrockBatchWrapper.newInstance();
+        tail.retain();
+        try {
+            this.channel.writeOutbound(tail);
+            verify(this.session).disconnect(any(CharSequence.class));
+            assertEquals(0, full.refCnt());
+            assertEquals(1, tail.refCnt());
+        } finally {
+            tail.release();
+        }
+    }
+
+    @Test
     void overflowDisconnectsSession() {
         // MAX_BATCHES is 256, but netty clamps MPSC queues to a minimum capacity of 2048.
+        BedrockBatchWrapper last = null;
         for (int i = 0; i < 3000 && this.channel.pipeline().get(PacketQueueHandler.NAME) != null; i++) {
-            this.channel.writeOutbound(BedrockBatchWrapper.newInstance());
+            last = BedrockBatchWrapper.newInstance();
+            this.channel.writeOutbound(last);
         }
         verify(this.session, atLeastOnce()).disconnect(any(CharSequence.class));
+        assertNotNull(last);
+        assertEquals(0, last.refCnt(), "a rejected batch must also be released");
     }
 }

@@ -1,3 +1,70 @@
+# WaterdogPE 2.0.4-souhi.2 performance and regression audit
+
+The comparison uses the [official revision](https://github.com/WaterdogPE/WaterdogPE/commit/8f1f54dcffd6fc02f056e4697656c64850018b86)
+identified below and the [previous release](https://github.com/souhiac/WaterdogPE/releases/tag/v2.0.4-souhi.1)
+with SHA-256 `76e24e7d76c464668c03ac951b1cf1c5b173f7a3d1c529e179de61fe76ec0e83`.
+The four changed runtime classes keep their public and protected signatures. All dependency entries match .1.
+
+## Transfer lifetime and regression checks
+
+| Isolated scenario | Official | souhi.1 | souhi.2 |
+| --- | ---: | ---: | ---: |
+| Original tests, compiled against the official JAR | 207 passed | 207 passed | 207 passed |
+| Previous fork tests | — | 222 passed | 222 passed |
+| Current tests | — | — | 231 passed |
+| Rejected batches still referenced after filling 2,048 slots | 1 | 1 | 0 |
+| Connections captured by 32 delayed tasks at tick 1,199 | 32 | 32 | 0 |
+| Missing tasks in one run with four producers and 100,000 submissions | 38 | 0 | 0 |
+
+The task loss is timing dependent. The scheduler fix shipped in .1. Each transfer used a test connection with the
+real player and scheduler, promoted it, then disconnected the player after 32 transfers. Inspection of the delayed
+callbacks shows that .2 releases their references on completion, replacement, failure or disconnect. Small task
+records still expire at tick 1,200. A late timeout cannot tear down an already promoted connection. Both queue limits
+and the 60-second timeout remain unchanged. The packet-limit test also checks that an accepted tail is released once.
+
+All three JARs produced the same 22,395 uncompressed output batches from 5,000 deterministic cases with 37,811 packets.
+The SHA-256 over lengths, flags and bytes was `0641aff307d53e0811a316ef2b8695d31d7f39f8bc79161840f741553e87d657`.
+A separate 100-session, 50,000-operation replay matched queue order, forwarding, flushing and close behavior.
+
+## Allocation and pack measurements
+
+| Local workload | souhi.1 | souhi.2 |
+| --- | ---: | ---: |
+| Synchronous event, 0 / 1 / 5 listeners, allocated bytes per dispatch | 40 / 72 / 40 | 0 / 32 / 0 |
+| Cached ZIP, size lookups per 82 chunks | 82 | 0 |
+| Cached ZIP, median time spent reading all chunks | 3.79 ms | 1.99 ms |
+| Cached ZIP, thread allocations per pass | 8,426,088 B | 8,396,896 B |
+| Direct buffer capacity per cached ZIP | 8,390,331 B | 8,390,331 B |
+
+The dispatcher reuses the enum order. Each cached pack serves the size and bytes of the same loaded snapshot
+until reload, even after an on-disk replacement. Each chunk still gets its own byte array. The uncached control
+kept 82 size lookups with overlapping timing ranges. These measurements exclude network time, process RSS and live players.
+
+Reproduce on JDK 21 with the previous release as `previous.jar` and the candidate as `build/libs/Waterdog.jar`.
+Use the median of six JVMs per version. Each reports its median of nine rounds after warmup. The pack probe checks
+every byte including the final partial chunk. The event probe checks every round's callback count.
+
+```sh
+javac -proc:none -cp previous.jar -d build benchmarks/EventProbe.java benchmarks/PackProbe.java
+for pass in 1 2 3; do
+  for jar in previous.jar build/libs/Waterdog.jar build/libs/Waterdog.jar previous.jar; do
+    for probe in EventProbe PackProbe; do
+      java -Xms512m -Xmx512m -cp "build:$jar" "$probe"
+    done
+  done
+done
+```
+
+## Remaining work
+
+1. Measure simultaneous downloads and direct memory across packs. A per-pack cache threshold leaves aggregate
+   memory dependent on pack count. Sharing arrays needs explicit buffer ownership through encode and reload.
+2. Measure repeated file opens on uncached downloads, plugin resource handles across reloads, and CDN client reuse.
+3. Profile name lookups and event executor queueing with real plugins before changing matching or scheduling.
+   Record RSS, direct buffers, GC pauses and p99 tick time under equal traffic before broader rollout.
+
+---
+
 # WaterdogPE 2.0.4-souhi.1 performance and regression audit
 
 ## Baseline and scope

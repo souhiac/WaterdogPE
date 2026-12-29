@@ -59,6 +59,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Base Player class.
@@ -136,6 +137,7 @@ public class ProxiedPlayer implements CommandSender {
     private final Collection<ServerInfo> pendingServers = ObjectCollections.synchronize(new ObjectArrayList<>());
     private ClientConnection clientConnection;
     private ClientConnection pendingConnection;
+    private AtomicReference<Runnable> pendingTimeout;
 
 
     /**
@@ -322,7 +324,7 @@ public class ProxiedPlayer implements CommandSender {
             } else {
                 // Clear the pending slot first so the close event reads as a deliberate discard,
                 // not as a recoverable transfer failure.
-                this.setPendingConnection(null);
+                this.clearPendingConnection(connectingServer);
                 connectingServer.disconnect();
                 this.getLogger().debug("Discarding pending connection for " + this.getName() + "! Tried to join " + targetServer.getServerName());
             }
@@ -409,12 +411,23 @@ public class ProxiedPlayer implements CommandSender {
             return;
         }
 
-        this.setPendingConnection(connection);
-        this.proxy.getScheduler().scheduleDelayed(() -> {
-            if (this.getPendingConnection() == connection) {
+        // The scheduler holds delayed tasks until their deadline, even when cancelled.
+        // Only the detachable action may capture the player, connection and server.
+        AtomicReference<Runnable> timeout = new AtomicReference<>(() -> {
+            if (!this.disconnected.get() && this.getPendingConnection() == connection) {
                 this.getLogger().warning("[{}|{}] Downstream {} did not send StartGame within {}s",
                         this.getAddress(), this.getName(), targetServer.getServerName(), PENDING_CONNECTION_TIMEOUT_SECONDS);
                 this.onTransferFailure(connection, targetServer, ReconnectReason.TIMEOUT, "Transfer timed out");
+            }
+        });
+        if (!this.setPendingConnection(connection, timeout)) {
+            connection.disconnect();
+            return;
+        }
+        this.proxy.getScheduler().scheduleDelayed(() -> {
+            Runnable action = timeout.getAndSet(null);
+            if (action != null) {
+                action.run();
             }
         }, PENDING_CONNECTION_TIMEOUT_SECONDS * 20);
 
@@ -474,6 +487,10 @@ public class ProxiedPlayer implements CommandSender {
         if (connection != null) {
             // Only the current pending attempt can trigger recovery; discarded connections just die.
             boolean current = this.clearPendingConnection(connection);
+            // StartGame may have promoted the connection while its timeout was being dispatched.
+            if (!current && this.clientConnection == connection) {
+                return;
+            }
             connection.disconnect();
             if (!current) {
                 return;
@@ -555,6 +572,7 @@ public class ProxiedPlayer implements CommandSender {
 
         this.disconnectReason = reason;
 
+        this.detachPendingTimeout();
         PlayerDisconnectedEvent event = new PlayerDisconnectedEvent(this, reason);
         this.proxy.getEventManager().callEvent(event);
 
@@ -1054,9 +1072,10 @@ public class ProxiedPlayer implements CommandSender {
     }
 
     public void setDownstreamConnection(ClientConnection connection) {
-        this.clientConnection = connection;
-        if (this.getPendingConnection() == connection) {
-            this.setPendingConnection(null);
+        // A timeout must see the pending slot and the active connection change together.
+        synchronized (this) {
+            this.clientConnection = connection;
+            this.clearPendingConnection(connection);
         }
     }
 
@@ -1068,8 +1087,21 @@ public class ProxiedPlayer implements CommandSender {
         return this.pendingConnection;
     }
 
-    private synchronized void setPendingConnection(ClientConnection connection) {
+    private synchronized boolean setPendingConnection(ClientConnection connection, AtomicReference<Runnable> timeout) {
+        if (this.disconnected.get()) {
+            return false;
+        }
+        this.detachPendingTimeout();
         this.pendingConnection = connection;
+        this.pendingTimeout = timeout;
+        return true;
+    }
+
+    private synchronized void detachPendingTimeout() {
+        if (this.pendingTimeout != null) {
+            this.pendingTimeout.set(null);
+            this.pendingTimeout = null;
+        }
     }
 
     /**
@@ -1082,6 +1114,7 @@ public class ProxiedPlayer implements CommandSender {
             return false;
         }
         this.pendingConnection = null;
+        this.detachPendingTimeout();
         return true;
     }
 
@@ -1090,7 +1123,8 @@ public class ProxiedPlayer implements CommandSender {
     }
 
     public ServerInfo getConnectingServer() {
-        return this.pendingConnection == null ? null : this.pendingConnection.getServerInfo();
+        ClientConnection pending = this.getPendingConnection();
+        return pending == null ? null : pending.getServerInfo();
     }
 
     public boolean isConnected() {

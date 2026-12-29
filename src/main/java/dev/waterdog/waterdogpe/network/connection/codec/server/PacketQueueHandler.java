@@ -79,9 +79,14 @@ public class PacketQueueHandler extends ChannelDuplexHandler {
             return;
         }
 
-        if (this.queue.offer(batch) && this.packetCounter < MAX_PACKETS) {
+        boolean queued = this.queue.offer(batch);
+        if (queued && this.packetCounter < MAX_PACKETS) {
             this.packetCounter += batch.getPackets().size();
         } else {
+            // finish releases only the batches the queue accepted.
+            if (!queued) {
+                batch.release();
+            }
             log.warn("[{}] has reached maximum transfer queue capacity: batches={} packets={}", this.session.getSocketAddress(), this.queue.size(), this.packetCounter);
             this.finish(ctx, false);
             this.session.disconnect("Transfer queue got too large");

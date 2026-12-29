@@ -29,6 +29,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ZipResourcePackTest {
 
@@ -73,6 +74,45 @@ class ZipResourcePackTest {
         try {
             assertArrayEquals(Arrays.copyOfRange(bytes, chunkSize, 2 * chunkSize), pack.getChunk(chunkSize, chunkSize));
             assertArrayEquals(Arrays.copyOfRange(bytes, lastOffset, bytes.length), pack.getChunk(lastOffset, chunkSize));
+        } finally {
+            pack.close();
+        }
+    }
+
+    @Test
+    void cachedChunksUseTheLoadedSnapshotUntilReload() throws Exception {
+        Path file = this.pack();
+        byte[] original = Files.readAllBytes(file);
+        ZipResourcePack pack = new ZipResourcePack(file);
+        try {
+            pack.saveToCache();
+            pack.getCachedPack().position(16);
+            Files.write(file, new byte[32]);
+            assertEquals(original.length, pack.getPackSize());
+            assertArrayEquals(Arrays.copyOfRange(original, 0, 100 * 1024), pack.getChunk(0, 100 * 1024));
+            int last = original.length - 17;
+            assertArrayEquals(Arrays.copyOfRange(original, last, original.length), pack.getChunk(last, 100 * 1024));
+            assertEquals(0, pack.getCachedPack().position());
+            assertEquals(0, pack.getChunk(original.length, 100).length);
+        } finally {
+            pack.close();
+        }
+    }
+
+    @Test
+    void cachedReadsDoNotStatTheFileOrShareReturnedArrays() throws Exception {
+        ZipResourcePack pack = new ZipResourcePack(this.pack()) {
+            @Override
+            public long getPackSize() {
+                throw new AssertionError("A cached chunk already knows its size");
+            }
+        };
+        try {
+            pack.saveToCache();
+            byte[] data = pack.getChunk(0, 64);
+            byte first = data[0];
+            data[0]++;
+            assertEquals(first, pack.getChunk(0, 64)[0]);
         } finally {
             pack.close();
         }
