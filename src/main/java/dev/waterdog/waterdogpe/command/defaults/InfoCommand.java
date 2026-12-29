@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.VersionInfo;
 import dev.waterdog.waterdogpe.WaterdogPE;
 import dev.waterdog.waterdogpe.command.Command;
@@ -34,12 +35,14 @@ public class InfoCommand extends Command {
     @Override
     public boolean onExecute(CommandSender sender, String alias, String[] args) {
         VersionInfo versionInfo = WaterdogPE.version();
-        sender.sendMessage("§bRunning WaterdogPE version §3" + versionInfo.baseVersion() + "§b!\n" +
-                "§3Build Version: §b" + versionInfo.buildVersion() + "\n" +
-                "§3Latest Protocol: §b" + versionInfo.latestProtocolVersion() + "\n" +
-                "§3Branch: §b" + versionInfo.branchName() + "§3 CommitId:§b " + versionInfo.commitId() + "\n" +
-                "§3Author: §b" + versionInfo.author() + "\n" +
-                "§3Developer Mode: " + (versionInfo.debug() ? "§cenabled" : "§adisabled"));
+        PlayerLanguage language = PlayerLanguage.forSender(sender);
+        sender.sendMessage("§b" + language.builtin("waterdog.command.info.version", versionInfo.baseVersion()) + "\n" +
+                "§3" + language.builtin("waterdog.command.info.build") + ": §b" + versionInfo.buildVersion() + "\n" +
+                "§3" + language.builtin("waterdog.command.info.protocol") + ": §b" + versionInfo.latestProtocolVersion() + "\n" +
+                "§3" + language.builtin("waterdog.command.info.branch") + ": §b" + versionInfo.branchName() + "§3 " + language.builtin("waterdog.diagnostic.commit") + ":§b " + versionInfo.commitId() + "\n" +
+                "§3" + language.builtin("waterdog.command.info.author") + ": §b" + versionInfo.author() + "\n" +
+                "§3" + language.builtin("waterdog.command.info.developer") + ": " + (versionInfo.debug() ? "§c" + language.builtin("waterdog.command.info.enabled")
+                        : "§a" + language.builtin("waterdog.command.info.disabled")));
         return true;
     }
 }

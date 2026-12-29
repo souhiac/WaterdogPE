@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.network.connection.peer;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.network.connection.ProxiedConnection;
 import dev.waterdog.waterdogpe.network.connection.codec.batch.BatchFlags;
 import dev.waterdog.waterdogpe.network.connection.codec.server.PacketQueueHandler;
@@ -40,6 +41,12 @@ import java.util.function.Consumer;
 
 @Log4j2
 public class BedrockServerSession extends BedrockSession implements ProxiedConnection {
+
+    private volatile PlayerLanguage playerLanguage = PlayerLanguage.ENGLISH;
+
+    public void setPlayerLanguage(PlayerLanguage playerLanguage) {
+        this.playerLanguage = playerLanguage == null ? PlayerLanguage.ENGLISH : playerLanguage;
+    }
 
     public BedrockServerSession(ProxiedBedrockPeer peer, int subClientId) {
         super(peer, subClientId);
@@ -113,7 +120,7 @@ public class BedrockServerSession extends BedrockSession implements ProxiedConne
         ChannelPipeline pipeline = this.getPeer().getChannel().pipeline();
         if (enable) {
             if (pipeline.get(PacketQueueHandler.NAME) == null) {
-                pipeline.addBefore(BedrockPeer.NAME, PacketQueueHandler.NAME, new PacketQueueHandler(this));
+                pipeline.addBefore(BedrockPeer.NAME, PacketQueueHandler.NAME, new PacketQueueHandler(this, this.playerLanguage.builtin("waterdog.transfer.queue")));
             } else {
                 throw new IllegalStateException("Transfer queue for " + this.getSocketAddress() + " is already active");
             }

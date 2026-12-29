@@ -1,5 +1,6 @@
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.ProxyServer;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
@@ -22,32 +23,32 @@ public class StatusCommand extends Command {
     @Override
     public boolean onExecute(CommandSender sender, String alias, String[] args) {
         ProxyServer proxy = sender.getProxy();
+        PlayerLanguage language = PlayerLanguage.forSender(sender);
         StringBuilder sb = new StringBuilder();
-
-        sb.append("§b--- §3WaterdogPE Status §b---\n");
+        sb.append("§b--- §3").append(language.builtin("waterdog.command.status.title")).append(" §b---\n");
 
         long uptimeMs = ManagementFactory.getRuntimeMXBean().getUptime();
-        sb.append("§3Uptime: §b").append(formatUptime(uptimeMs)).append("\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.uptime")).append(": §b").append(formatUptime(uptimeMs)).append("\n");
 
         int onlinePlayers = proxy.getPlayers().size();
         int maxPlayers = proxy.getConfiguration().getMaxPlayerCount();
-        sb.append("§3Players: §b").append(onlinePlayers).append(" / ").append(maxPlayers).append("\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.players")).append(": §b").append(onlinePlayers).append(" / ").append(maxPlayers).append("\n");
 
-        sb.append("§3Servers: §b").append(proxy.getServers().size()).append("\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.servers")).append(": §b").append(proxy.getServers().size()).append("\n");
 
         Runtime runtime = Runtime.getRuntime();
         long usedMemory = (runtime.totalMemory() - runtime.freeMemory()) / 1048576;
         long totalMemory = runtime.totalMemory() / 1048576;
         long maxMemory = runtime.maxMemory() / 1048576;
         long usagePercent = totalMemory > 0 ? (usedMemory * 100 / totalMemory) : 0;
-        sb.append("§3Memory: §b").append(usedMemory).append(" MB / ").append(totalMemory).append(" MB (Max: ").append(maxMemory).append(" MB) §e").append(usagePercent).append("%\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.memory")).append(": §b").append(usedMemory).append(" MB / ").append(totalMemory).append(" MB (").append(language.builtin("waterdog.diagnostic.maximum")).append(": ").append(maxMemory).append(" MB) §e").append(usagePercent).append("%\n");
 
-        sb.append("§3CPU Usage: §b").append(getProcessCpuLoad()).append("\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.cpu")).append(": §b").append(getProcessCpuLoad(language)).append("\n");
 
         ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
-        sb.append("§3Threads: §b").append(threadMXBean.getThreadCount()).append("\n");
+        sb.append("§3").append(language.builtin("waterdog.command.status.threads")).append(": §b").append(threadMXBean.getThreadCount()).append("\n");
 
-        sb.append("§3OS: §b").append(System.getProperty("os.name"))
+        sb.append("§3").append(language.builtin("waterdog.command.status.os")).append(": §b").append(System.getProperty("os.name"))
                 .append(" ").append(System.getProperty("os.version"))
                 .append(" (").append(System.getProperty("os.arch")).append(")\n");
 
@@ -76,15 +77,15 @@ public class StatusCommand extends Command {
         return sb.toString();
     }
 
-    private String getProcessCpuLoad() {
+    private String getProcessCpuLoad(PlayerLanguage language) {
         OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
         if (osBean instanceof com.sun.management.OperatingSystemMXBean) {
             double cpuLoad = ((com.sun.management.OperatingSystemMXBean) osBean).getProcessCpuLoad();
             if (cpuLoad < 0) {
-                return "N/A";
+                return language.builtin("waterdog.diagnostic.unavailable");
             }
             return String.format("%.1f%%", cpuLoad * 100);
         }
-        return "N/A";
+        return language.builtin("waterdog.diagnostic.unavailable");
     }
 }

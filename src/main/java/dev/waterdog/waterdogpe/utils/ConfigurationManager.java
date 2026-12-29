@@ -84,6 +84,8 @@ public class ConfigurationManager {
             }
         }
         this.langConfig = new LangConfig(langFile);
+        this.proxy.getLogger().info("Player locales: {} ({} bundled catalogues)",
+                PlayerLanguage.isEnabled() ? "enabled" : "disabled", PlayerLanguage.supportedCodes().size());
     }
 
     public <T> T loadServiceProvider(String providerName, Class<T> clazz) {

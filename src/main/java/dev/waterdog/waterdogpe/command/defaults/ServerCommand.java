@@ -15,12 +15,12 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
 import dev.waterdog.waterdogpe.command.CommandSettings;
 import dev.waterdog.waterdogpe.network.serverinfo.ServerInfo;
 import dev.waterdog.waterdogpe.player.ProxiedPlayer;
-import dev.waterdog.waterdogpe.utils.types.TextContainer;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandOverloadData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandParam;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandParamData;
@@ -44,7 +44,7 @@ public class ServerCommand extends Command {
 
         ServerInfo server = sender.getProxy().getServerInfo(args[0]);
         if (server == null) {
-            sender.sendMessage("§cServer not found!");
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.server.missing"));
             return true;
         }
 
@@ -53,16 +53,16 @@ public class ServerCommand extends Command {
             player = (ProxiedPlayer) sender;
         } else {
             if (!sender.hasPermission("waterdog.command.server.permission.other")) {
-                sender.sendMessage(new TextContainer("§cYou don't have the permission to move other players."));
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.server.denied"));
                 return false;
             }
 
             player = sender.getProxy().getPlayer(args[1]);
             if (player == null) {
-                sender.sendMessage("§cPlayer not found!");
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.player.missing"));
                 return true;
             }
-            sender.sendMessage(new TextContainer("§aPlayer {%0} was sent to {%1} server!", player.getName(), server.getServerName()));
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.server.sent", player.getName(), server.getServerName()));
         }
 
         player.connect(server);

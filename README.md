@@ -7,7 +7,31 @@ This fork of [WaterdogPE](https://github.com/WaterdogPE/WaterdogPE) connects Min
 servers. Souhi maintains a tested build for its proxy fleet. The fork reduces temporary allocations, releases
 pack archives on reload and limits how long completed transfers keep player connections in memory.
 
-## What changed in 2.0.4-souhi.3
+## Player languages in 2.0.4-souhi.4
+
+Waterdog selects a language from Bedrock's `LanguageCode` when a player connects. Switching backend servers
+keeps the selection. Reconnect after changing the game language. The [29 bundled catalogues](src/main/resources/waterdog/lang)
+cover connection messages, built-in command descriptions, help, permission feedback and diagnostics. The proxy
+requires no resource pack or external translation service.
+
+- Exact regions win. The proxy accepts `fr-CA` and `fr_CA`, for example. It keeps both Chinese writing systems
+  and both Portuguese variants separate. Missing or unsupported codes fall back to English.
+- An administrator's custom `lang.ini` templates and plugin overrides keep their global meaning. The managed image
+  uses short connection messages that omit backend names and exception details. Backend kick text passes through
+  unchanged. Pre-login status codes and the server list retain their existing handling.
+- Command permissions, aliases and executable names stay stable. Plugins receive canonical command data before
+  the outgoing copy is localized. Free text from plugins and backend servers stays as supplied.
+- Plugin authors can call `player.getPlayerLanguage().getCode()` to select their own catalogue. Use
+  `player.localizeCommands(packet)` on a manually refreshed command list and send the returned packet.
+  Existing global translation APIs keep their behavior.
+
+Automatic selection is enabled by default. To use the server language for everyone, set
+`WATERDOG_PLAYER_LOCALES=false` or pass `-Dwaterdog.playerLocales=false` at startup. The JVM property wins.
+
+Run `./gradlew test --tests '*PlayerLanguageTest' --tests '*PlayerLocaleTest'` to verify catalogue parity,
+packet encoding, plugin text and command refresh behavior. These tests run without a game client.
+
+## Performance changes in 2.0.4-souhi.3
 
 - **Resource packs** — The manager closes rejected archives and displaced versions, including packs left in
   the version index after an unregister. A plugin that registers the same object again during a rebuild keeps it open.
@@ -32,8 +56,8 @@ the previous JAR and test a copy of the server with your plugins before switchin
 Java 17. Souhi runs the managed image on Java 21.
 
 ```sh
-gh release download v2.0.4-souhi.3 --repo souhiac/WaterdogPE --pattern Waterdog.jar
-gh api repos/souhiac/WaterdogPE/releases/tags/v2.0.4-souhi.3 --jq '.assets[] | select(.name == "Waterdog.jar") | .digest'
+gh release download v2.0.4-souhi.4 --repo souhiac/WaterdogPE --pattern Waterdog.jar
+gh api repos/souhiac/WaterdogPE/releases/tags/v2.0.4-souhi.4 --jq '.assets[] | select(.name == "Waterdog.jar") | .digest'
 sha256sum Waterdog.jar
 ```
 

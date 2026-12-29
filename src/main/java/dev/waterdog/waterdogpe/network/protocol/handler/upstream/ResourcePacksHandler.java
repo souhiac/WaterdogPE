@@ -121,7 +121,7 @@ public class ResourcePacksHandler extends AbstractUpstreamHandler {
     private boolean sendChunk(String packIdVer, BitSet sent, ResourcePackChunkRequestPacket request) {
         ResourcePackChunkDataPacket response = this.player.getProxy().getPackManager().packChunkDataPacket(packIdVer, request);
         if (response == null) {
-            this.player.disconnect("Unknown resource pack!");
+            this.player.disconnect(this.player.getPlayerLanguage().builtin("waterdog.packs.unknown"));
             return false;
         }
         sent.set(request.getChunkIndex());

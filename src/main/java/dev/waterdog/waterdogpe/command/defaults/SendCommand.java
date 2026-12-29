@@ -15,12 +15,12 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
 import dev.waterdog.waterdogpe.command.CommandSettings;
 import dev.waterdog.waterdogpe.network.serverinfo.ServerInfo;
 import dev.waterdog.waterdogpe.player.ProxiedPlayer;
-import dev.waterdog.waterdogpe.utils.types.TextContainer;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandOverloadData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandParam;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandParamData;
@@ -43,7 +43,7 @@ public class SendCommand extends Command {
 
         ServerInfo server = sender.getProxy().getServerInfo(args[0]);
         if (server == null) {
-            sender.sendMessage(new TextContainer("§cServer {%0} was not found!", args[0]));
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.send.missing", args[0]));
             return true;
         }
 
@@ -55,7 +55,7 @@ public class SendCommand extends Command {
         }
 
         if (targetServer == null) {
-            sender.sendMessage(new TextContainer("§cCould not find target server {%0}!", args[1]));
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.send.target", args.length > 1 ? args[1] : args[0]));
             return true;
         }
 

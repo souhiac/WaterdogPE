@@ -395,7 +395,7 @@ public class ProxyServer {
 
     private void shutdown0() throws Exception {
         this.pluginManager.disableAllPlugins();
-        String disconnectReason = new TranslationContainer("waterdog.server.shutdown").getTranslated();
+        TranslationContainer disconnectReason = new TranslationContainer("waterdog.server.shutdown");
         for (Map.Entry<UUID, ProxiedPlayer> player : this.playerManager.getPlayers().entrySet()) {
             this.logger.info("Disconnecting " + player.getValue().getName());
             player.getValue().disconnect(disconnectReason);

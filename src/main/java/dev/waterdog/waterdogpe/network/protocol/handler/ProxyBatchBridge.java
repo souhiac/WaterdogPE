@@ -16,6 +16,7 @@
 package dev.waterdog.waterdogpe.network.protocol.handler;
 
 import dev.waterdog.waterdogpe.network.connection.ProxiedConnection;
+import dev.waterdog.waterdogpe.network.connection.client.ClientConnection;
 import dev.waterdog.waterdogpe.network.protocol.PacketUtils;
 import dev.waterdog.waterdogpe.network.protocol.Signals;
 import io.netty.buffer.ByteBuf;
@@ -31,6 +32,7 @@ import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.data.PacketRecipient;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockBatchWrapper;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
+import org.cloudburstmc.protocol.bedrock.packet.AvailableCommandsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
 import org.cloudburstmc.protocol.common.PacketSignal;
@@ -77,6 +79,16 @@ public class ProxyBatchBridge implements BedrockPacketHandler {
             }
 
             PacketSignal signal = this.handlePacket(wrapper.getPacket());
+            // Plugins may cancel or retain the canonical packet. Only replace the outgoing wrapper's copy.
+            if (signal != Signals.CANCEL && wrapper.getPacket() instanceof AvailableCommandsPacket commands
+                    && source instanceof ClientConnection downstream) {
+                var player = downstream.getPlayer();
+                AvailableCommandsPacket display = player == null ? commands : player.localizeCommands(commands);
+                if (display != commands) {
+                    wrapper.setPacket(display);
+                    signal = PacketSignal.HANDLED;
+                }
+            }
             if (this.isForceEncode() || signal == PacketSignal.HANDLED) {
                 ReferenceCountUtil.release(wrapper.getPacketBuffer());
                 wrapper.setPacketBuffer(null); // clear cached buffer

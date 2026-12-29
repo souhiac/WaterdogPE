@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.player;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.network.connection.codec.compression.CompressionType;
 import dev.waterdog.waterdogpe.network.connection.handler.IReconnectHandler;
 import dev.waterdog.waterdogpe.network.connection.handler.ReconnectReason;
@@ -36,7 +37,9 @@ import org.cloudburstmc.protocol.bedrock.data.command.CommandOriginData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandOriginType;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import dev.waterdog.waterdogpe.ProxyServer;
+import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandData;
 import dev.waterdog.waterdogpe.event.defaults.*;
 import dev.waterdog.waterdogpe.logger.MainLogger;
 import dev.waterdog.waterdogpe.network.serverinfo.ServerInfo;
@@ -67,6 +70,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class ProxiedPlayer implements CommandSender {
     private final ProxyServer proxy;
+    @Getter
+    private final PlayerLanguage playerLanguage;
 
     @Getter
     private final BedrockServerSession connection;
@@ -185,6 +190,8 @@ public class ProxiedPlayer implements CommandSender {
         this.connection = session;
         this.compression = compression;
         this.loginData = loginData;
+        this.playerLanguage = PlayerLanguage.from(loginData.getClientData());
+        session.setPlayerLanguage(this.playerLanguage);
         this.rewriteMaps = new RewriteMaps(this);
         this.proxy.getPlayerManager().subscribePermissions(this);
         this.connection.addDisconnectListener(this::disconnect);
@@ -200,6 +207,7 @@ public class ProxiedPlayer implements CommandSender {
         }
 
         PlayerLoginEvent event = new PlayerLoginEvent(this);
+        event.setCancelReason(this.playerLanguage.builtin("waterdog.login.cancelled"));
         this.proxy.getEventManager().callEvent(event)
                 // Never let a misbehaving (hung) async login handler strand the player forever.
                 .orTimeout(LOGIN_EVENT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -223,7 +231,7 @@ public class ProxiedPlayer implements CommandSender {
             }
 
             if (!this.isConnected() || this.disconnectReason != null) { // player might have disconnected itself
-                this.disconnect(this.disconnectReason == null ? "Already disconnected" : this.disconnectReason);
+                this.disconnect(this.disconnectReason == null ? this.playerLanguage.builtin("waterdog.login.disconnected") : this.disconnectReason);
                 return;
             }
 
@@ -547,7 +555,9 @@ public class ProxiedPlayer implements CommandSender {
 
     public void disconnect(TextContainer message) {
         if (message instanceof TranslationContainer tr) {
-            this.disconnect(tr.getTranslated());
+            // Plugin subclasses may supply their own getTranslated() implementation.
+            this.disconnect(tr.getClass() == TranslationContainer.class
+                    ? this.playerLanguage.translate(this.proxy, tr) : tr.getTranslated());
         } else {
             this.disconnect(message.getMessage());
         }
@@ -735,6 +745,35 @@ public class ProxiedPlayer implements CommandSender {
     }
 
     /**
+     * Render only canonical Waterdog entries after plugins capture the command list.
+     * Return the original packet unless a description changes. Never edit a plugin's saved packet.
+     */
+    public AvailableCommandsPacket localizeCommands(AvailableCommandsPacket packet) {
+        if (!PlayerLanguage.isEnabled() || packet.getCommands().isEmpty()) {
+            return packet;
+        }
+        var commands = this.proxy.getCommandMap().getCommands();
+        AvailableCommandsPacket display = packet;
+        List<CommandData> entries = packet.getCommands();
+        for (int i = 0; i < entries.size(); i++) {
+            CommandData data = entries.get(i);
+            Command command = commands.get(data.getName());
+            if (command == null) {
+                continue;
+            }
+            CommandData localized = command.localizeDescription(this, data);
+            if (localized != data) {
+                if (display == packet) {
+                    display = new AvailableCommandsPacket();
+                    display.getCommands().addAll(entries);
+                }
+                display.getCommands().set(i, localized);
+            }
+        }
+        return display;
+    }
+
+    /**
      * Sends a TextContainer as a message to a player
      *
      * @param message the text container to send, will be translated if instanceof TranslationContainer
@@ -755,7 +794,7 @@ public class ProxiedPlayer implements CommandSender {
      * @param textContainer the TranslationContainer to translate
      */
     public void sendTranslation(TranslationContainer textContainer) {
-        this.sendMessage(this.proxy.translate(textContainer));
+        this.sendMessage(this.playerLanguage.translate(this.proxy, textContainer));
     }
 
     /**

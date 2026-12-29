@@ -31,6 +31,9 @@ public class CommandSettings {
 
     private static final CommandSettings EMPTY_SETTINGS = CommandSettings.builder().build();
 
+    private final String usageKey;
+    private final String descriptionKey;
+    private final String permissionMessageKey;
     private final String usageMessage;
     private final String description;
     private final boolean quoteAware;
@@ -41,6 +44,9 @@ public class CommandSettings {
     private final Set<String> aliases;
 
     private CommandSettings(String usageMessage, String description, String permission, Set<String> aliases, String permissionMessage, boolean quoteAware) {
+        this.usageKey = usageMessage;
+        this.descriptionKey = description;
+        this.permissionMessageKey = permissionMessage;
         this.usageMessage = new TranslationContainer(usageMessage).getTranslated();
         this.description = new TranslationContainer(description).getTranslated();
         this.permission = new TranslationContainer(permission).getTranslated();

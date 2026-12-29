@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.ProxyServer;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
@@ -33,18 +34,22 @@ public class ReloadPacksCommand extends Command {
     public boolean onExecute(CommandSender sender, String alias, String[] args) {
         ProxyServer proxy = ProxyServer.getInstance();
         if (!proxy.getConfiguration().enableResourcePacks()) {
-            sender.sendMessage("§cResource packs are disabled in the config.");
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.reloadpacks.off"));
             return true;
         }
 
-        sender.sendMessage("§eReloading resource packs, this may take a moment if packs are downloaded from a CDN..");
+        sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.reloadpacks.start"));
         // Downloading may block, so keep it off the caller's thread; packs are swapped in atomically.
         proxy.getScheduler().scheduleAsync(() -> {
             try {
                 proxy.reloadPackManager();
-                sender.sendMessage("§aResource packs reloaded. New players will receive the updated packs.");
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.reloadpacks.success"));
             } catch (Exception e) {
-                sender.sendMessage("§cFailed to reload resource packs: " + e.getMessage());
+                if (sender.isPlayer()) {
+                    sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.reloadpacks.failed"));
+                } else {
+                    sender.sendMessage("§cFailed to reload resource packs: " + e.getMessage());
+                }
                 proxy.getLogger().error("Failed to reload resource packs", e);
             }
         });

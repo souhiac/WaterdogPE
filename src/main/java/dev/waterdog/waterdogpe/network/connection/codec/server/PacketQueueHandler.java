@@ -19,6 +19,7 @@ public class PacketQueueHandler extends ChannelDuplexHandler {
     private static final int MAX_PACKETS = 8000;
 
     private final BedrockServerSession session;
+    private final String overflowMessage;
 
     private int packetCounter = 0;
     private final Queue<BedrockBatchWrapper> queue = PlatformDependent.newMpscQueue(MAX_BATCHES);
@@ -27,7 +28,12 @@ public class PacketQueueHandler extends ChannelDuplexHandler {
     private volatile boolean dropQueued;
 
     public PacketQueueHandler(BedrockServerSession session) {
+        this(session, "Transfer queue got too large");
+    }
+
+    public PacketQueueHandler(BedrockServerSession session, String overflowMessage) {
         this.session = session;
+        this.overflowMessage = overflowMessage;
     }
 
     /**
@@ -89,7 +95,7 @@ public class PacketQueueHandler extends ChannelDuplexHandler {
             }
             log.warn("[{}] has reached maximum transfer queue capacity: batches={} packets={}", this.session.getSocketAddress(), this.queue.size(), this.packetCounter);
             this.finish(ctx, false);
-            this.session.disconnect("Transfer queue got too large");
+            this.session.disconnect(this.overflowMessage);
 
             NetworkMetrics metrics = ctx.channel().attr(NetworkMetrics.ATTRIBUTE).get();
             if (metrics != null) {

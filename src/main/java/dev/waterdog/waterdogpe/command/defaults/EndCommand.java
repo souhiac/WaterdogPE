@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.ProxyServer;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
@@ -31,7 +32,7 @@ public class EndCommand extends Command {
 
     @Override
     public boolean onExecute(CommandSender sender, String alias, String[] args) {
-        sender.sendMessage("§aShutting down the proxy instance..");
+        sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.end.start"));
         ProxyServer.getInstance().shutdown();
         return true;
     }

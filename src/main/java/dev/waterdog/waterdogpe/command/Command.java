@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import lombok.Getter;
 import org.cloudburstmc.protocol.bedrock.data.command.*;
 
@@ -50,6 +51,29 @@ public abstract class Command {
 
     public abstract boolean onExecute(CommandSender sender, String alias, String[] args);
 
+    public String getDescriptionFor(CommandSender sender) {
+        return this.display(sender, this.settings.getDescriptionKey(), this.settings.getDescription(), this.getDescription());
+    }
+
+    public String getUsageFor(CommandSender sender) {
+        return this.display(sender, this.settings.getUsageKey(), this.settings.getUsageMessage(), this.getUsageMessage());
+    }
+
+    public String getPermissionMessageFor(CommandSender sender) {
+        return this.display(sender, this.settings.getPermissionMessageKey(),
+                this.settings.getPermissionMessage(), this.getPermissionMessage());
+    }
+
+    private String display(CommandSender sender, String key, String original, String current) {
+        // Preserve plugin overrides, literal descriptions and the canonical data used for permission refreshes.
+        if (key == null || !key.startsWith("waterdog.command.") || !Objects.equals(original, current)
+                || !sender.isPlayer() || !PlayerLanguage.isEnabled()) {
+            return current;
+        }
+        String translated = PlayerLanguage.text(sender, key);
+        return translated.equals(key) ? current : translated;
+    }
+
     public String getDescription() {
         return this.settings.getDescription();
     }
@@ -60,6 +84,19 @@ public abstract class Command {
 
     public String getPermissionMessage() {
         return this.settings.getPermissionMessage();
+    }
+
+    /** Localize only an entry built and cached by this command, never an identically named backend entry. */
+    public CommandData localizeDescription(CommandSender recipient, CommandData entry) {
+        if (entry != this.commandData || !Objects.equals(entry.getDescription(), this.settings.getDescription())) {
+            return entry;
+        }
+        String description = this.getDescriptionFor(recipient);
+        if (Objects.equals(description, entry.getDescription())) {
+            return entry;
+        }
+        return new CommandData(entry.getName(), description, entry.getFlags(), entry.getPermission(),
+                entry.getAliases(), entry.getSubcommands(), entry.getOverloads());
     }
 
     public CommandData getCommandData() {

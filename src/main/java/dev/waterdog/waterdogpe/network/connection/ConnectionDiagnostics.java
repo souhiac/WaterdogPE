@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.network.connection;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.network.connection.client.BedrockClientConnection;
 import dev.waterdog.waterdogpe.network.connection.client.ClientConnection;
 import dev.waterdog.waterdogpe.network.connection.peer.ProxiedBedrockPeer;
@@ -73,22 +74,26 @@ public final class ConnectionDiagnostics {
      * @param addresses whether IP addresses and ticket ids may appear
      */
     public static List<Line> upstream(ProxiedPlayer player, boolean addresses) {
+        return upstream(player, addresses, PlayerLanguage.ENGLISH);
+    }
+
+    public static List<Line> upstream(ProxiedPlayer player, boolean addresses, PlayerLanguage language) {
         List<Line> lines = new ObjectArrayList<>();
         LoginData login = player.getLoginData();
         ProtocolVersion protocol = player.getProtocol();
 
-        lines.add(new Line("Client", protocol.getMinecraftVersion() + " (protocol " + protocol.getProtocol() + ")"));
+        lines.add(new Line(language.diagnostic("client"), protocol.getMinecraftVersion() + " (" + language.diagnostic("protocol") + " " + protocol.getProtocol() + ")"));
         String device = player.getDevicePlatform() + (player.getDeviceModel() == null ? "" : " " + player.getDeviceModel());
-        lines.add(new Line("Device", device));
-        lines.add(new Line("Xbox", login.isXboxAuthed() ? "authenticated" : "not authenticated",
-                login.isXboxAuthed() ? null : "offline mode, identity is unverified"));
+        lines.add(new Line(language.diagnostic("device"), device));
+        lines.add(new Line("Xbox", login.isXboxAuthed() ? language.diagnostic("authenticated") : language.diagnostic("unauthenticated"),
+                login.isXboxAuthed() ? null : language.diagnostic("unverified")));
         if (login.getJoinHostname() != null && !login.getJoinHostname().isBlank()) {
-            lines.add(new Line("Joined via", login.getJoinHostname()));
+            lines.add(new Line(language.diagnostic("joined"), login.getJoinHostname()));
         }
 
         ProxiedBedrockPeer peer = player.getConnection().getPeer();
-        transport(lines, peer.getChannel(), player.getConnection().getSocketAddress(), UPSTREAM_LEG, addresses);
-        codecs(lines, peer.getChannel(), peer.getTransportProfile(), protocol);
+        transport(language, lines, peer.getChannel(), player.getConnection().getSocketAddress(), language.diagnostic("upstream"), addresses);
+        codecs(language, lines, peer.getChannel(), peer.getTransportProfile(), protocol);
         return lines;
     }
 
@@ -96,22 +101,26 @@ public final class ConnectionDiagnostics {
      * The leg between the proxy and a downstream server.
      */
     public static List<Line> downstream(ClientConnection connection, ProtocolVersion protocol, boolean addresses) {
+        return downstream(connection, protocol, addresses, PlayerLanguage.ENGLISH);
+    }
+
+    public static List<Line> downstream(ClientConnection connection, ProtocolVersion protocol, boolean addresses, PlayerLanguage language) {
         List<Line> lines = new ObjectArrayList<>();
         ServerInfo server = connection.getServerInfo();
-        lines.add(new Line("Server", server.getServerName() + " (" + server.getServerType().getIdentifier() + ")"));
+        lines.add(new Line(language.diagnostic("server"), server.getServerName() + " (" + server.getServerType().getIdentifier() + ")"));
         if (addresses) {
             lines.add(new Line("Configured", String.valueOf(server.getAddress())));
         }
 
         if (connection instanceof BedrockClientConnection bedrock) {
-            transport(lines, bedrock.getChannel(), connection.getSocketAddress(), DOWNSTREAM_LEG, addresses);
-            codecs(lines, bedrock.getChannel(), profile(bedrock, protocol), protocol);
+            transport(language, lines, bedrock.getChannel(), connection.getSocketAddress(), language.diagnostic("downstream"), addresses);
+            codecs(language, lines, bedrock.getChannel(), profile(bedrock, protocol), protocol);
         } else {
-            lines.add(new Line("Transport", connection.getClass().getSimpleName()));
+            lines.add(new Line(language.diagnostic("transport"), connection.getClass().getSimpleName()));
             if (addresses) {
                 lines.add(new Line("Address", String.valueOf(connection.getSocketAddress())));
             }
-            lines.add(new Line("Ping", ping(connection.getPing()), DOWNSTREAM_LEG));
+            lines.add(new Line(language.diagnostic("ping"), ping(connection.getPing(), language), language.diagnostic("downstream")));
         }
         return lines;
     }
@@ -120,59 +129,63 @@ public final class ConnectionDiagnostics {
      * Transports report 0 until their first ping has been answered.
      */
     public static String ping(long millis) {
-        return millis <= 0 ? "not measured yet" : millis + " ms";
+        return ping(millis, PlayerLanguage.ENGLISH);
+    }
+
+    public static String ping(long millis, PlayerLanguage language) {
+        return millis <= 0 ? language.diagnostic("waiting") : millis + " ms";
     }
 
     private static TransportProfile profile(BedrockClientConnection connection, ProtocolVersion protocol) {
         return connection.supportsEncryption() ? TransportProfile.raknet(protocol.getRaknetVersion()) : TransportProfile.NETHERNET;
     }
 
-    private static void transport(List<Line> lines, Channel channel, SocketAddress address, String leg, boolean addresses) {
+    private static void transport(PlayerLanguage language, List<Line> lines, Channel channel, SocketAddress address, String leg, boolean addresses) {
         if (channel instanceof RakChannel rak) {
-            rakNet(lines, rak, address, leg, addresses);
+            rakNet(language, lines, rak, address, leg, addresses);
         } else if (channel instanceof NetherNetChannel netherNet) {
-            netherNet(lines, netherNet, address, leg, addresses);
+            netherNet(language, lines, netherNet, address, leg, addresses);
         } else {
-            lines.add(new Line("Transport", channel == null ? "unknown" : channel.getClass().getSimpleName()));
+            lines.add(new Line(language.diagnostic("transport"), channel == null ? language.diagnostic("unknown") : channel.getClass().getSimpleName()));
             if (addresses) {
                 lines.add(new Line("Address", String.valueOf(address)));
             }
         }
     }
 
-    private static void rakNet(List<Line> lines, RakChannel channel, SocketAddress address, String leg, boolean addresses) {
-        lines.add(new Line("Transport", "RakNet", null));
+    private static void rakNet(PlayerLanguage language, List<Line> lines, RakChannel channel, SocketAddress address, String leg, boolean addresses) {
+        lines.add(new Line(language.diagnostic("transport"), "RakNet", null));
         if (addresses) {
             lines.add(new Line("Address", String.valueOf(address)));
         }
         Integer version = channel.config().getOption(RakChannelOption.RAK_PROTOCOL_VERSION);
         if (version != null) {
-            lines.add(new Line("RakNet protocol", String.valueOf(version)));
+            lines.add(new Line(language.diagnostic("raknet"), String.valueOf(version)));
         }
         RakSessionCodec session = channel.rakPipeline().get(RakSessionCodec.class);
         if (session == null) {
             return;
         }
-        lines.add(new Line("MTU", session.getMtu() + " bytes", null));
-        lines.add(new Line("Ping", ping(session.getPing()), leg));
+        lines.add(new Line("MTU", language.diagnostic("bytes", String.valueOf(session.getMtu())), null));
+        lines.add(new Line(language.diagnostic("ping"), ping(session.getPing(), language), leg));
     }
 
-    private static void netherNet(List<Line> lines, NetherNetChannel channel, SocketAddress address, String leg, boolean addresses) {
-        lines.add(new Line("Transport", "NetherNet", "WebRTC data channels inside DTLS"));
+    private static void netherNet(PlayerLanguage language, List<Line> lines, NetherNetChannel channel, SocketAddress address, String leg, boolean addresses) {
+        lines.add(new Line(language.diagnostic("transport"), "NetherNet", language.diagnostic("channels")));
 
         AdmissionPrincipal admission = channel.attr(AdmissionPrincipal.KEY).get();
         PlayerInfo signaled = channel.attr(NetherNetChildChannel.PLAYER_INFO).get();
         if (admission != null) {
-            lines.add(new Line("Signaling", "provider admission", addresses ? "ticket " + admission.ticketId() : null));
-            lines.add(new Line("Network id", admission.networkId()));
+            lines.add(new Line(language.diagnostic("signaling"), language.diagnostic("admission"), addresses ? "ticket " + admission.ticketId() : null));
+            lines.add(new Line(language.diagnostic("network"), admission.networkId()));
         } else if (signaled != null) {
-            lines.add(new Line("Signaling", "builtin http", "offer arrived on the proxy's own endpoint"));
-            lines.add(new Line("Network id", signaled.networkId()));
+            lines.add(new Line(language.diagnostic("signaling"), language.diagnostic("builtin"), language.diagnostic("endpoint")));
+            lines.add(new Line(language.diagnostic("network"), signaled.networkId()));
         } else if (channel.remoteAddress() instanceof NetherNetAddress remote) {
-            lines.add(new Line("Signaling", "outbound", "the proxy sent the offer"));
-            lines.add(new Line("Network id", remote.getNetworkId()));
+            lines.add(new Line(language.diagnostic("signaling"), language.diagnostic("outbound"), language.diagnostic("sent")));
+            lines.add(new Line(language.diagnostic("network"), remote.getNetworkId()));
         } else if (channel.parent() != null) {
-            lines.add(new Line("Signaling", "external", "offer was fed in through the signaling API"));
+            lines.add(new Line(language.diagnostic("signaling"), language.diagnostic("external"), language.diagnostic("api")));
         }
         if (addresses && address instanceof InetSocketAddress) {
             // A client channel adopts the selected pair once connected, a child keeps what signaling saw
@@ -182,31 +195,32 @@ public final class ConnectionDiagnostics {
 
         NetherNetChannel.Path path = channel.selectedPath();
         if (path == null) {
-            lines.add(new Line("Path", "not connected yet", "ICE has not selected a candidate pair"));
+            lines.add(new Line(language.diagnostic("path"), language.diagnostic("disconnected"), language.diagnostic("ice")));
         } else {
-            lines.add(new Line("Path", candidate(path.remote(), path.remoteType(), addresses) + " to "
-                    + candidate(path.local(), path.localType(), addresses), pathNote(path)));
+            lines.add(new Line(language.diagnostic("path"), language.diagnostic("route",
+                    candidate(language, path.remote(), path.remoteType(), addresses),
+                    candidate(language, path.local(), path.localType(), addresses)), pathNote(language, path)));
             InetAddress signaledIp = signaled == null || signaled.remoteAddress() == null ? null : signaled.remoteAddress().getAddress();
             if (signaledIp != null && path.remote() != null && !signaledIp.equals(path.remote().getAddress())) {
-                lines.add(new Line("Path address", "differs from the signaling address",
-                        "a relay, a VPN, or a different network for media"));
+                lines.add(new Line(language.diagnostic("pathAddress"), language.diagnostic("different"),
+                        language.diagnostic("media")));
             }
         }
 
-        lines.add(new Line("Ping", ping(channel.getPing()), "SCTP round trip, " + leg));
+        lines.add(new Line(language.diagnostic("ping"), ping(channel.getPing(), language), language.diagnostic("sctp", leg)));
         int maxMessage = channel.remoteMaxMessageSize();
         if (maxMessage > 0) {
-            lines.add(new Line("Max message", maxMessage + " bytes", null));
+            lines.add(new Line(language.diagnostic("max"), language.diagnostic("bytes", String.valueOf(maxMessage)), null));
         }
 
         if (channel.parent() != null) {
-            lines.add(new Line("Identity binding", binding(TransportIdentityBinding.state(channel))));
+            lines.add(new Line(language.diagnostic("binding"), binding(language, TransportIdentityBinding.state(channel))));
         }
     }
 
-    private static String candidate(InetSocketAddress address, String type, boolean addresses) {
+    private static String candidate(PlayerLanguage language, InetSocketAddress address, String type, boolean addresses) {
         if (!addresses) {
-            return type == null ? "unknown" : type;
+            return type == null ? language.diagnostic("unknown") : type;
         }
         return address + (type == null ? "" : " (" + type + ")");
     }
@@ -216,51 +230,51 @@ public final class ConnectionDiagnostics {
         return "srflx".equals(type) || "prflx".equals(type);
     }
 
-    private static String pathNote(NetherNetChannel.Path path) {
+    private static String pathNote(PlayerLanguage language, NetherNetChannel.Path path) {
         if ("relay".equals(path.remoteType()) || "relay".equals(path.localType())) {
-            return "traffic passes through a TURN server";
+            return language.diagnostic("turn");
         }
         if (reflexive(path.remoteType()) || reflexive(path.localType())) {
-            return "direct, through NAT";
+            return language.diagnostic("nat");
         }
         if ("host".equals(path.remoteType()) && "host".equals(path.localType())) {
-            return "direct, no NAT in between";
+            return language.diagnostic("local");
         }
-        return "direct";
+        return language.diagnostic("direct");
     }
 
-    private static String binding(TransportIdentityBinding.State state) {
+    private static String binding(PlayerLanguage language, TransportIdentityBinding.State state) {
         return switch (state) {
-            case NONE -> "none, the transport validated no identity";
-            case PENDING -> "pending, no login checked against it yet";
-            case ACCEPTED -> "login key matched the signaling identity";
-            case REJECTED -> "refused or lapsed";
+            case NONE -> language.diagnostic("noIdentity");
+            case PENDING -> language.diagnostic("pending");
+            case ACCEPTED -> language.diagnostic("accepted");
+            case REJECTED -> language.diagnostic("refused");
         };
     }
 
-    private static void codecs(List<Line> lines, Channel channel, TransportProfile profile, ProtocolVersion protocol) {
+    private static void codecs(PlayerLanguage language, List<Line> lines, Channel channel, TransportProfile profile, ProtocolVersion protocol) {
         if (channel == null) {
             return;
         }
         if (channel.pipeline().get(BedrockEncryptionEncoder.class) != null) {
             boolean ctr = protocol.getProtocol() >= Bedrock_v428.CODEC.getProtocolVersion();
-            lines.add(new Line("Encryption", ctr ? "AES-CTR" : "AES-CFB8", "Bedrock packet encryption"));
+            lines.add(new Line(language.diagnostic("encryption"), ctr ? "AES-CTR" : "AES-CFB8", language.diagnostic("packets")));
         } else if (!profile.supportsEncryption()) {
-            lines.add(new Line("Encryption", "none", "DTLS protects the transport instead"));
+            lines.add(new Line(language.diagnostic("encryption"), language.diagnostic("none"), language.diagnostic("dtls")));
         } else {
-            lines.add(new Line("Encryption", "none"));
+            lines.add(new Line(language.diagnostic("encryption"), language.diagnostic("none")));
         }
 
         ChannelHandler handler = channel.pipeline().get(CompressionCodec.NAME);
         if (handler instanceof CompressionCodec codec) {
             BatchCompression compression = codec.getStrategy().getDefaultCompression();
             boolean prefixed = protocol.isAfterOrEqual(ProtocolVersion.MINECRAFT_PE_1_20_60);
-            lines.add(new Line("Compression", compression.getAlgorithm() + " level " + compression.getLevel(),
-                    prefixed ? "algorithm byte on every batch" : "fixed per session"));
+            lines.add(new Line(language.diagnostic("compression"), language.diagnostic("level", String.valueOf(compression.getAlgorithm()), String.valueOf(compression.getLevel())),
+                    prefixed ? language.diagnostic("algorithm") : language.diagnostic("fixed")));
         } else {
-            lines.add(new Line("Compression", "not negotiated yet"));
+            lines.add(new Line(language.diagnostic("compression"), language.diagnostic("negotiating")));
         }
-        lines.add(new Line("Framing", "RakNet protocol " + profile.codecVersion() + " rules",
+        lines.add(new Line(language.diagnostic("framing"), language.diagnostic("rules", String.valueOf(profile.codecVersion())),
                 null));
     }
 }

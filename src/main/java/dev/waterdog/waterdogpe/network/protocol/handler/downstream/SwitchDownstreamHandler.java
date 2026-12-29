@@ -117,7 +117,7 @@ public class SwitchDownstreamHandler extends AbstractDownstreamHandler {
         RewriteData rewriteData = this.player.getRewriteData();
         if (!this.player.isConnected()) {
             this.connection.disconnect();
-            this.player.disconnect("transfer disconnected");
+            this.player.disconnect(this.player.getPlayerLanguage().builtin("waterdog.transfer.closed"));
             return Signals.CANCEL;
         }
 

@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.ProxyServer;
 import dev.waterdog.waterdogpe.utils.types.TextContainer;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
@@ -117,14 +118,14 @@ public class SimpleCommandMap implements CommandMap {
     private void executeInternal(CommandSender sender, Command command, String alias, String[] args) {
         boolean permission = sender.hasPermission(command.getPermission());
         if (!permission) {
-            sender.sendMessage(new TextContainer(command.getPermissionMessage(), command.getName(), command.getPermission()));
+            sender.sendMessage(new TextContainer(command.getPermissionMessageFor(sender), command.getName(), command.getPermission()));
             return;
         }
 
         try {
             boolean success = command.onExecute(sender, alias, args);
             if (!success) {
-                sender.sendMessage("§cCommand usage: " + command.getUsageMessage());
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.usage", command.getUsageFor(sender)));
             }
         } catch (Exception e) {
             this.proxy.getLogger().error("Error appeared while processing command!", e);

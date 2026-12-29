@@ -69,7 +69,7 @@ public class HelpCommand extends Command {
         int i = 1;
         for (Command command : commands.values()) {
             if (i >= (pageNumber - 1) * pageHeight + 1 && i <= Math.min(commands.size(), pageNumber * pageHeight)) {
-                sender.sendMessage("§6" + commandMap.getCommandPrefix() + command.getName() + ": §r" + command.getDescription());
+                sender.sendMessage("§6" + commandMap.getCommandPrefix() + command.getName() + ": §r" + command.getDescriptionFor(sender));
             }
             i++;
         }

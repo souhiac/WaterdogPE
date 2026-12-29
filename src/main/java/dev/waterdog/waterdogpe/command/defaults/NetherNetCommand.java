@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import org.cloudburstmc.netty.channel.nethernet.signaling.JoinRefusal;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -68,7 +69,7 @@ public class NetherNetCommand extends Command {
     @Override
     public boolean onExecute(CommandSender sender, String alias, String[] args) {
         if (sender.isPlayer()) {
-            sender.sendMessage("§cThis command requires the proxy console.");
+            sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.console"));
             return true;
         }
 

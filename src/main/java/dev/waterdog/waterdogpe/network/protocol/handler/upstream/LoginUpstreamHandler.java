@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.network.protocol.handler.upstream;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.ProxyServer;
 import dev.waterdog.waterdogpe.WaterdogPE;
 import dev.waterdog.waterdogpe.event.defaults.IncompatibleProtocolEvent;
@@ -232,6 +233,7 @@ public class LoginUpstreamHandler implements BedrockPacketHandler {
             LoginData loginData = handshakeEntry.buildData(this.session, this.proxy);
 
             PlayerAuthenticatedEvent loginEvent = new PlayerAuthenticatedEvent(ProxiedPlayer.class, loginData, (InetSocketAddress) this.session.getSocketAddress());
+            loginEvent.setCancelReason(PlayerLanguage.from(loginData.getClientData()).builtin("waterdog.login.refused"));
             this.proxy.getEventManager().callEvent(loginEvent);
             if (loginEvent.isCancelled()) {
                 this.session.disconnect(loginEvent.getCancelReason());

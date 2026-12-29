@@ -15,6 +15,7 @@
 
 package dev.waterdog.waterdogpe.command.defaults;
 
+import dev.waterdog.waterdogpe.utils.config.PlayerLanguage;
 import dev.waterdog.waterdogpe.command.Command;
 import dev.waterdog.waterdogpe.command.CommandSender;
 import dev.waterdog.waterdogpe.command.CommandSettings;
@@ -50,33 +51,35 @@ public class MeCommand extends Command {
                 return false;
             }
             if (!sender.hasPermission("waterdog.command.me.permission.other")) {
-                sender.sendMessage("§cYou don't have the permission to inspect other players.");
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.me.denied"));
                 return true;
             }
             player = sender.getProxy().getPlayer(args[0]);
             if (player == null) {
-                sender.sendMessage("§cPlayer not found!");
+                sender.sendMessage(PlayerLanguage.text(sender, "waterdog.command.player.missing"));
                 return true;
             }
         }
 
         boolean addresses = !sender.isPlayer();
+        PlayerLanguage language = PlayerLanguage.forSender(sender);
 
         StringBuilder sb = new StringBuilder();
-        sb.append("§b--- §3Connection of ").append(player.getName()).append(" §b---\n");
-        append(sb, "Client to proxy", ConnectionDiagnostics.upstream(player, addresses));
+        sb.append("§b--- §3").append(language.builtin("waterdog.command.me.heading", player.getName())).append(" §b---\n");
+        append(sb, language.builtin("waterdog.command.me.upstream"), ConnectionDiagnostics.upstream(player, addresses, language));
 
         ClientConnection downstream = player.getDownstreamConnection();
         if (downstream != null) {
-            append(sb, "Proxy to server", ConnectionDiagnostics.downstream(downstream, player.getProtocol(), addresses));
+            append(sb, language.builtin("waterdog.command.me.downstream"), ConnectionDiagnostics.downstream(downstream, player.getProtocol(), addresses, language));
         } else {
-            sb.append("§3Proxy to server: §cnot connected\n");
+            sb.append("§3").append(language.builtin("waterdog.command.me.downstream")).append(": §c")
+                    .append(language.builtin("waterdog.command.me.offline")).append('\n');
         }
         ClientConnection pending = player.getPendingConnection();
         if (pending != null && pending != downstream) {
-            append(sb, "Connecting to", ConnectionDiagnostics.downstream(pending, player.getProtocol(), addresses));
+            append(sb, language.builtin("waterdog.command.me.pending"), ConnectionDiagnostics.downstream(pending, player.getProtocol(), addresses, language));
         }
-        pings(sb, player.getPing(), downstream == null ? 0 : downstream.getPing());
+        pings(sb, language, player.getPing(), downstream == null ? 0 : downstream.getPing());
         sender.sendMessage(sb.toString().stripTrailing());
         return true;
     }
@@ -85,15 +88,16 @@ public class MeCommand extends Command {
      * Both legs side by side, and their sum, which is the closest thing to the latency the
      * player feels. Shown as soon as either leg has a value.
      */
-    private static void pings(StringBuilder sb, long upstream, long downstream) {
+    private static void pings(StringBuilder sb, PlayerLanguage language, long upstream, long downstream) {
         if (upstream <= 0 && downstream <= 0) {
             return;
         }
-        sb.append("§ePing\n");
-        sb.append("§3Player to proxy: §b").append(ConnectionDiagnostics.ping(upstream)).append('\n');
-        sb.append("§3Proxy to server: §b").append(ConnectionDiagnostics.ping(downstream)).append('\n');
+        sb.append("§e").append(language.builtin("waterdog.diagnostic.ping")).append('\n');
+        sb.append("§3").append(language.builtin("waterdog.command.me.player")).append(": §b").append(ConnectionDiagnostics.ping(upstream, language)).append('\n');
+        sb.append("§3").append(language.builtin("waterdog.command.me.downstream")).append(": §b").append(ConnectionDiagnostics.ping(downstream, language)).append('\n');
         if (upstream > 0 && downstream > 0) {
-            sb.append("§3End to end: §b").append(upstream + downstream).append(" ms §7(through the proxy)\n");
+            sb.append("§3").append(language.builtin("waterdog.command.me.total")).append(": §b").append(upstream + downstream).append(" ms §7(")
+                    .append(language.builtin("waterdog.command.me.via")).append(")\n");
         }
     }
 
