@@ -1,5 +1,9 @@
-# WaterdogPE
-[![Build Status](https://github.com/WaterdogPE/WaterdogPE/actions/workflows/maven-build.yml/badge.svg)](https://github.com/WaterdogPE/WaterdogPE/actions?query=branch%3Amaster+is%3Acompleted+event%3Apush)
+# WaterdogPE for Souhi
+
+This fork tracks [WaterdogPE](https://github.com/WaterdogPE/WaterdogPE) and preserves its plugin API.
+See the [performance and regression audit](PERFORMANCE.md) and [Souhi builds](https://github.com/souhiac/WaterdogPE/releases).
+
+[![Build Status](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml/badge.svg)](https://github.com/souhiac/WaterdogPE/actions/workflows/build.yml)
 [![Discord Chat](https://img.shields.io/discord/767330242078834712.svg)](https://discord.gg/QcRRzXX)
 
 WaterdogPE is a brand new Minecraft: Bedrock Edition proxy software developed by the developers of the old Waterdog

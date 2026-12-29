@@ -20,24 +20,25 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
 import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.ScheduledFuture;
-import io.netty.util.internal.PlatformDependent;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockBatchWrapper;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
-import java.util.Queue;
 import java.util.concurrent.TimeUnit;
 
 public class ClientPacketQueue extends ChannelDuplexHandler {
     public static final String NAME = "client-packet-queue";
+    private static final int TICK_MILLIS = 50;
 
-    private final Queue<BedrockPacketWrapper> packetQueue = PlatformDependent.newMpscQueue();
+    // Writes, flushes and close run on the same handler executor. Only allocate a batch for queued packets.
+    private BedrockBatchWrapper pending;
     private ScheduledFuture<?> tickFuture;
     private boolean closed;
 
     @Override
     public void channelActive(ChannelHandlerContext ctx) throws Exception {
-        this.tickFuture = ctx.channel().eventLoop().scheduleAtFixedRate(() -> this.onTick(ctx), 50, 50, TimeUnit.MILLISECONDS);
+        this.tickFuture = ctx.executor().scheduleAtFixedRate(
+                () -> this.onTick(ctx), TICK_MILLIS, TICK_MILLIS, TimeUnit.MILLISECONDS);
         super.channelActive(ctx);
     }
 
@@ -48,24 +49,9 @@ public class ClientPacketQueue extends ChannelDuplexHandler {
             this.tickFuture.cancel(false);
             this.tickFuture = null;
         }
-        // Release queued wrappers (retained in write) so they don't leak on close.
-        BedrockPacketWrapper packet;
-        while ((packet = this.packetQueue.poll()) != null) {
-            ReferenceCountUtil.safeRelease(packet);
-        }
+        ReferenceCountUtil.safeRelease(this.pending);
+        this.pending = null;
         super.channelInactive(ctx);
-    }
-
-    private void onTick(ChannelHandlerContext ctx) {
-        if (!this.packetQueue.isEmpty()) {
-            BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
-
-            BedrockPacketWrapper packet;
-            while ((packet = this.packetQueue.poll()) != null) {
-                batch.getPackets().add(packet);
-            }
-            ctx.writeAndFlush(batch);
-        }
     }
 
     @Override
@@ -76,14 +62,32 @@ public class ClientPacketQueue extends ChannelDuplexHandler {
             return;
         }
         if (msg instanceof BedrockPacket packet) {
-            this.packetQueue.add(BedrockPacketWrapper.create(0, 0, 0, ReferenceCountUtil.retain(packet), null));
+            this.enqueue(BedrockPacketWrapper.create(0, 0, 0, ReferenceCountUtil.retain(packet), null));
         } else if (msg instanceof BedrockPacketWrapper packet) {
-            this.packetQueue.add(ReferenceCountUtil.retain(packet));
+            this.enqueue(packet.retain());
         } else if (msg instanceof BedrockBatchWrapper) {
             this.onTick(ctx);
             ctx.write(msg, promise);
         } else {
             ctx.write(msg, promise);
         }
+    }
+
+    private void enqueue(BedrockPacketWrapper packet) {
+        if (this.pending == null)
+            this.pending = BedrockBatchWrapper.newInstance();
+
+        // Preserve the original queue's flag handling. addPacket would propagate individual packet flags.
+        this.pending.getPackets().add(packet);
+    }
+
+    private void onTick(ChannelHandlerContext ctx) {
+        BedrockBatchWrapper batch = this.pending;
+        if (batch == null)
+            return;
+
+        // Detach before writing because the outbound pipeline can re-enter this handler.
+        this.pending = null;
+        ctx.writeAndFlush(batch);
     }
 }

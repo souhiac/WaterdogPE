@@ -26,6 +26,9 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 
 import java.util.List;
 
+import static org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchEncoder.addPrefixed;
+import static org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec.MAX_LENGTH_PREFIX_BYTES;
+
 public class BedrockBatchEncoder extends MessageToMessageEncoder<BedrockBatchWrapper> {
     public static final String NAME = "bedrock-batch-encoder";
 
@@ -75,20 +78,33 @@ public class BedrockBatchEncoder extends MessageToMessageEncoder<BedrockBatchWra
     private static BedrockBatchWrapper split(ChannelHandlerContext ctx, BedrockBatchWrapper msg,
                                              List<BedrockPacketWrapper> packets) {
         BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
-        for (BedrockPacketWrapper packet : packets) {
-            batch.addPacket(packet.retain());
+        try {
+            // Frame before retaining the wrappers for the child batch, while local packets are still exclusive.
+            batch.setUncompressed(concat(ctx, packets));
+            for (BedrockPacketWrapper packet : packets)
+                batch.addPacket(packet.retain());
+
+            batch.getFlags().addAll(msg.getFlags());
+            return batch.retain();
+        } finally {
+            batch.release();
         }
-        batch.getFlags().addAll(msg.getFlags());
-        batch.setUncompressed(concat(ctx, packets));
-        return batch;
     }
 
     private static ByteBuf concat(ChannelHandlerContext ctx, List<BedrockPacketWrapper> packets) {
         CompositeByteBuf buf = ctx.alloc().compositeDirectBuffer(packets.size() * 2);
         try {
-            for (BedrockPacketWrapper packet : packets) {
+            for (int i = 0; i < packets.size(); i++) {
+                BedrockPacketWrapper packet = packets.get(i);
                 ByteBuf message = packet.getPacketBuffer();
-                ByteBuf header = ctx.alloc().ioBuffer(5);
+                int reserved = packet.getReservedPrefixBytes();
+                if (reserved > 0 && !message.isReadOnly() && message.refCnt() == 1 && packet.refCnt() == 1) {
+                    addPrefixed(ctx, buf, message, reserved);
+                    continue;
+                }
+
+                // A forwarded slice may start inside another packet. Keep its header and indices independent.
+                ByteBuf header = ctx.alloc().ioBuffer(MAX_LENGTH_PREFIX_BYTES);
                 VarInts.writeUnsignedInt(header, message.readableBytes());
                 buf.addComponent(true, header);
                 buf.addComponent(true, message.retainedSlice());

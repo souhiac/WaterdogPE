@@ -23,7 +23,7 @@ plugins {
 }
 
 group = "dev.waterdog.waterdogpe"
-version = "2.0.4-SNAPSHOT"
+version = "2.0.4-souhi.1"
 description = "Brand new Minecraft: Bedrock Edition proxy created by authors of well-known Waterdog proxy"
 
 java {
@@ -33,7 +33,9 @@ java {
 }
 
 repositories {
-    mavenLocal() // locally built protocol/raknet snapshots take priority, like with Maven
+    if (providers.gradleProperty("useMavenLocal").isPresent) {
+        mavenLocal()
+    }
     mavenCentral()
     maven("https://repo.opencollab.dev/maven-releases/")
     maven("https://repo.opencollab.dev/maven-snapshots/")
@@ -41,6 +43,10 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        // The timestamped codec still requests a floating common snapshot in its POM.
+        implementation("org.cloudburstmc.protocol:common:${libs.versions.protocol.get()}")
+    }
     implementation(libs.bugsnag)
     implementation(libs.bstats.base)
     implementation(libs.yamler.core)

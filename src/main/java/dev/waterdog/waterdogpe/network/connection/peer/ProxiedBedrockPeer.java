@@ -128,15 +128,15 @@ public class ProxiedBedrockPeer extends BedrockPeer {
         }
 
         try {
-            BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
+            BedrockPacketWrapper packet = this.packetQueue.poll();
+            if (packet == null)
+                return;
 
-            BedrockPacketWrapper packet;
-            while ((packet = this.packetQueue.poll()) != null) {
+            BedrockBatchWrapper batch = BedrockBatchWrapper.newInstance();
+            do {
                 batch.getPackets().add(packet);
-            }
-            if (!batch.getPackets().isEmpty()) {
-                this.channel.writeAndFlush(batch);
-            }
+            } while ((packet = this.packetQueue.poll()) != null);
+            this.channel.writeAndFlush(batch);
         } finally {
             this.flushScheduled.set(false);
 

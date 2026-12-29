@@ -34,7 +34,6 @@ public class WaterdogScheduler {
     @Getter
     private final ExecutorService threadedExecutor;
 
-    private final Map<Integer, TaskHandler<?>> taskHandlerMap = new ConcurrentHashMap<>();
     private final Map<Integer, LinkedList<TaskHandler<?>>> assignedTasks = new ConcurrentHashMap<>();
     private final Queue<TaskHandler<?>> pendingTasks = PlatformDependent.newMpscQueue();
 
@@ -100,7 +99,6 @@ public class WaterdogScheduler {
         handler.setNextRunTick(handler.isDelayed() ? currentTick + delay : currentTick);
 
         this.pendingTasks.offer(handler);
-        this.taskHandlerMap.put(taskId, handler);
         return handler;
     }
 
@@ -122,10 +120,8 @@ public class WaterdogScheduler {
     }
 
     private void runTask(TaskHandler<?> taskHandler, int currentTick) {
-        if (taskHandler.isCancelled()) {
-            this.taskHandlerMap.remove(taskHandler.getTaskId());
+        if (taskHandler.isCancelled())
             return;
-        }
 
         if (taskHandler.isAsync()) {
             this.threadedExecutor.execute(() -> taskHandler.onRun(currentTick));
@@ -138,7 +134,7 @@ public class WaterdogScheduler {
             return;
         }
 
-        this.taskHandlerMap.remove(taskHandler.getTaskId()).cancel();
+        taskHandler.cancel();
     }
 
     public void shutdown() {

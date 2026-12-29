@@ -5,6 +5,7 @@ on:
       - 'v*'
 jobs:
   build:
+    if: github.repository == 'WaterdogPE/WaterdogPE'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

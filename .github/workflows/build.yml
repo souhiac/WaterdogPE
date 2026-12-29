@@ -11,14 +11,14 @@ on:
 jobs:
   build:
     env:
-      DOCKER_DEPLOY: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/waterdog-2' }}
+      DOCKER_DEPLOY: ${{ github.repository == 'WaterdogPE/WaterdogPE' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/waterdog-2') }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Build
         uses: ./.github/actions/build
@@ -27,7 +27,7 @@ jobs:
           perform_deploy: ${{ env.DOCKER_DEPLOY }}
           deploy_username: ${{ secrets.DEPLOY_USERNAME }}
           deploy_password: ${{ secrets.DEPLOY_PASSWORD }}
-          create_prerelease: ${{ github.ref == 'refs/heads/master' }}
+          create_prerelease: ${{ env.DOCKER_DEPLOY == 'true' && github.ref == 'refs/heads/master' }}
           prerelease_name: "latest"
 
       - name: Docker Login
